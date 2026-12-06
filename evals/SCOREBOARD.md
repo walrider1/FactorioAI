@@ -7,6 +7,8 @@ Every minute is a game minute from the eval's start. "pass" = passes / evals.
 
 | batch (label @ commit) | date | boot | red-to-green | green-to-plastic | blue-chain | full |
 |---|---|---|---|---|---|---|
+| yellow-4 @ 5ae413a | 2026-12-06 |  |  |  |  |  |
+| yellow-4 @ a9f9a6d | 2026-12-06 |  |  |  |  |  |
 | yellow-3 @ 77f43c3 | 2026-12-06 |  |  |  |  |  |
 | yellow-2 @ 0104dd9 | 2026-12-06 |  |  |  |  |  |
 | yellow-1 @ 760235b | 2026-12-06 |  |  |  |  |  |
@@ -20,8 +22,6 @@ Every minute is a game minute from the eval's start. "pass" = passes / evals.
 | final-coal-2 @ c67b486 | 2026-12-04 |  |  |  | 0/1 |  |
 | final-coal @ c67b486 | 2026-12-04 |  |  |  | 0/1 |  |
 | final-oil-4 @ c67b486 | 2026-12-04 |  |  |  | 0/1, dead 27.8 |  |
-| final-oil-3 @ c67b486 | 2026-12-04 |  |  |  | 0/1 |  |
-| final-oil-2 @ c67b486 | 2026-12-04 |  |  |  | 0/1 |  |
 
 ## Profile: full
 
@@ -42,6 +42,10 @@ Every minute is a game minute from the eval's start. "pass" = passes / evals.
 
 | started | scenario | where | profile | batch | status | pass | to target | end rates /min | dead min | failed-goal min | $ |
 |---|---|---|---|---|---|---|---|---|---|---|---|
+| 2026-12-06T08:07 | purple-yellow | late-f315 | rules | yellow-4 @ 5ae413a | done | no |  | red 5.9, green 0.3, blue 1.3, purple 2.8, plastic-bar 48.1 | red 16.1, green 105.5, blue 126.5 | 62.9 | 0.0 |
+| 2026-12-06T08:07 | purple-yellow | yellow-stream | rules | yellow-4 @ 5ae413a | done | no |  | red 4.7, green 15, blue 5.1, purple 0, plastic-bar 32.1 | red 11.7, green 11.7, blue 11.7, purple 124.3 | 75.8 | 0.0 |
+| 2026-12-06T08:02 | purple-yellow | late-f315 | rules | yellow-4 @ a9f9a6d | stopped | no |  | red 23.7, green 15.7, blue 15.4, purple 2.8, plastic-bar 177.6 |  | 0 | 0.0 |
+| 2026-12-06T08:01 | purple-yellow | yellow-stream | rules | yellow-4 @ a9f9a6d | stopped | no |  | red 15, green 2.1, blue 29.9, purple 1.8, plastic-bar 100.8 |  | 2.2 | 0.0 |
 | 2026-12-06T05:48 | purple-yellow | late-f315 | rules | yellow-3 @ 77f43c3 | done | no |  | red 6.1, green 0, blue 0, purple 2.1, plastic-bar 7.1 | red 16, green 95.8, blue 102.7 | 53.2 | 0.0 |
 | 2026-12-06T05:48 | purple-yellow | yellow-stream | rules | yellow-3 @ 77f43c3 | done | no |  | red 5.1, green 14, blue 5.5, purple 0, plastic-bar 37.5 | red 11.7, green 11.7, blue 11.7, purple 133.1 | 83.1 | 0.0 |
 | 2026-12-06T03:43 | purple-yellow | late-f315 | rules | yellow-2 @ 0104dd9 | done | no |  | red 5.4, green 0, blue 0, purple 4.7, plastic-bar 10.1 | red 15.1, green 74.9, blue 90.2, purple 74.9 | 84.5 | 0.0 |
@@ -63,7 +67,3 @@ Every minute is a game minute from the eval's start. "pass" = passes / evals.
 | 2026-12-05T00:38 | blue-chain | plastics-d1de4b | rules | stream-1204 @ a81dc00 | done | no |  | red 0, green 0 | red 199.6, green 185.4 | 86.6 | 0.0 |
 | 2026-12-05T00:37 | green-to-plastic | green-148b5e | rules | stream-1204 @ a81dc00 | done | no |  | red 0, green 0 | red 65.2, green 82.1 | 15.7 | 0.0 |
 | 2026-12-05T00:37 | green-to-plastic | green-3682a2 | rules | stream-1204 @ a81dc00 | done | no | 128.9 | red 17.2, green 0, plastic-bar 18.6 | green 162.2 | 25.2 | 0.0 |
-| 2026-12-05T00:37 | green-to-plastic | green-d1de4b | rules | stream-1204 @ a81dc00 | done | no |  | red 0, green 0 | red 209.2, green 200.1 | 15.8 | 0.0 |
-| 2026-12-05T00:36 | red-to-green | red-3682a2 | rules | stream-1204 @ a81dc00 | done | no | 74.3 | red 38.5, green 27.4 |  | 3.7 | 0.0 |
-| 2026-12-05T00:36 | red-to-green | red-d1de4b | rules | stream-1204 @ a81dc00 | done | no | 35.8 | red 0, green 0 | red 109.7, green 95.9 | 31.7 | 0.0 |
-| 2026-12-04T16:41 | blue-chain | steady-blue328 | rules | purple-7 @ 4ec7102 | done | no | 32.3 | red 0, green 0, blue 0, purple 0, plastic-bar 0 | red 136.4, green 130.3, blue 138.8, purple 123.8 | 43.6 | 0.0 |

@@ -8,6 +8,43 @@ One entry per change that was measured, newest first. Each entry gives:
 
 Keep entries short; the numbers are in results.jsonl.
 
+## 2026-12-06 (later): late-f315 regression, a starvation gate (label `yellow-4`, commit 5ae413a, profile rules)
+
+**What the logs show (production per minute from the game statistics, 10-minute steps):**
+- base-late collapses too: green, blue and iron fall from minute ~610 (smelter columns out of coal; iron plates down
+  to 7 a minute at 629). It recovers from minute 703: the crew fed coal into the smelter columns (sites 36, 59, 62, 72)
+  at 707-709, iron went back to 660 and green to 11-12, blue to 15-18.
+- In yellow-2, yellow-3 and yellow-4, **plastic falls to 0 within ten minutes of the third circuit block's build** (683,
+  668 and 671). That build carries the segment-5 bus takeover ("segment 4's bus is segment 5's now: 72 of its pieces
+  come up", and "plastic-bar ... only as far as the standing blocks"). Before it the bus site listed plastic as fully laid;
+  after it, plastic is in `partial`. With no plastic, advanced circuits and blue stop (AC 0 from 706 in yellow-4), and
+  green never comes back. base-late never takes the bus over (era 4 stays shut), and its plastic recovers to 50-85.
+- So plates drawn by era-4 blocks and the crew's time (the guess) do not explain it: green and blue were already dead
+  when the frame, low-density and utility blocks went up. The bus takeover's plastic line is the likely cause; it is
+  not proven which pieces (yellow-3 later logged "site 32 (bus): 120 of its buildings were never placed", first at
+  (38.5, 95.5), beside the oil terminals at x 66, y 92-100).
+
+**Change (a9f9a6d, reworked in 5ae413a; +26 bot lines in zones.py):** a build-order step past FINAL_ERA, and a later era's
+head inputs, wait while a pack the current research takes is made slower than 2 a minute. The first version read the
+sites' health, which these games never refresh (identical in every save); it would have held yellow-stream too. Its two
+yellow-4 rows at a9f9a6d were stopped after 3 game minutes and are void. On the yellow-3 saves, 5ae413a holds late-f315
+from minute 599 and never holds yellow-stream. In yellow-4 it held the robot-frame and later steps on late-f315, but the
+third circuit block was already queued when the era opened (579) and still went up at 671, taking the bus over with it.
+
+| game | label | end red / green / blue / purple | dead red / green / blue / purple |
+|---|---|---|---|
+| yellow-stream | base-late | 3.6 / 3.8 / 19.7 / 0 | 85.9 / 85.9 / 77.0 / 168.5 |
+| yellow-stream | yellow-3 | 5.1 / 14.0 / 5.5 / 0 | 11.7 / 11.7 / 11.7 / 133.1 |
+| yellow-stream | yellow-4 | 4.7 / 15.0 / 5.1 / 0 | 11.7 / 11.7 / 11.7 / 124.3 |
+| late-f315 | base-late | 14.6 / 11.2 / 3.3 / 1.1 | 26.2 / 56.0 / 52.2 / 83.2 |
+| late-f315 | yellow-3 | 6.1 / 0 / 0 / 2.1 | 16.0 / 95.8 / 102.7 / 0 |
+| late-f315 | yellow-4 | 5.9 / 0.3 / 1.3 / 2.8 | 16.1 / 105.5 / 126.5 / 0 |
+
+**Decision:** not "no worse" on late-f315; the branch stays unmerged. yellow-stream keeps its gain. Next: make the
+segment takeover keep the oil block's plastic (and coal) lines whole, or keep the third circuit block (the takeover's
+first build) behind the same gate. Left for later as asked: the electric-engine workshop's lubricant (crude and water
+on one floor) and the workshops' water routes.
+
 ## 2026-12-06: yellow science, from the purple-yellow checkpoints (labels `yellow-2`, `yellow-3`, branch `yellow`, profile rules)
 
 Suite `yellow` (purple-yellow on yellow-stream and late-f315, 240 min, pass at yellow 2 a minute over 30 min), against
