@@ -8,6 +8,28 @@ One entry per change that was measured, newest first. Each entry gives:
 
 Keep entries short; the numbers are in results.jsonl.
 
+## 2026-12-06: AI cost: the ledger, and reports as a cached base plus changes (no eval: the deciders are off in `rules`)
+
+**Ledger (3bd49e7).** On 12-04 it said $9.71 against $14.30 in the usage log. The prices match the pricing page. The
+gap: spend was booked only between goals, and sessions restarted during a long goal lost what they had spent since.
+It now books every 30 s from its own thread.
+
+**What the 12-04 change did (fcbc501).** The strategist's call went from about 94k fresh input tokens to 37k ($0.17 to
+$0.08 a call). Only the system prompt was cached (8-13k tokens). The overseer has not been called since the change.
+
+**Cached base plus changes (5c6b175).** A report is 75-140k characters, and 70-74% of it is the same 28 game minutes
+later at the element level, though every top-level section changes. The first call sends the whole report behind a
+1-hour cache breakpoint. The next five send the same text (read at 0.05x on Opus/Sonnet 5.5) plus only the changes.
+The base is sent again past 6 calls, 50 minutes or changes over 45% of the report.
+- Changes against the base: 7% after 2 game minutes; 21-40% after about 28.
+- A real check on the stream saves, m718 then m746 ($1.02): the second calls read 50k (strategist) and 71k (overseer)
+  tokens from the cache and sent 10k/13k fresh. Their decisions used the changes: the overseer saw that the labs had
+  gone idle at 746.
+- Estimate: about 40% less decider input per cycle (a 1-hour cache write costs 2x input). Not measured over a game.
+
+Not changed, the user's call (estimates from 12-04): overseer on Sonnet (about $0.9 a game hour less, the biggest
+quality risk); overseer every 15 game minutes instead of 10; strategist on Haiku.
+
 ## 2026-12-05: evals on the stream code (label `stream-1204`, commit a81dc00, profile rules)
 
 The stream's code (`next-fixes`) against `main`'s baselines: `baseline-1201` for the saves and boots, `old-bus` for the
