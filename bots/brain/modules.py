@@ -3093,3 +3093,5 @@ if f"{__package__}.outposts" not in _sys.modules:      # so do the outpost and i
     from . import outposts as _outposts  # noqa: E402,F401
 if f"{__package__}.oil_zone" not in _sys.modules:      # and the oil block in the floorplan's oil slots
     from . import oil_zone as _oil_zone  # noqa: E402,F401
+if f"{__package__}.solar" not in _sys.modules:         # and the solar field
+    from . import solar as _solar  # noqa: E402,F401

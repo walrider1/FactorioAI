@@ -2664,6 +2664,8 @@ class Crew:
                         and isinstance(exc, BuildError):
                     self.failed_suppliers["steel-plate"] = self._minute()
                 self._note_full(mod.name, params, exc)
+                if mod.name == "steam_power" and isinstance(exc, BuildError):   # solar.steam_stuck: solar instead
+                    self.__dict__["_steam_failed"] = (self._minute(), str(exc)[:120])
                 if rec:                              # what did get built stays known, so it can be removed
                     left = self.base.add(Site(f"unfinished {mod.name}", params, _centre(rec), entities=rec,
                                               built_minute=self._minute()))
@@ -2706,7 +2708,8 @@ class Crew:
                 f", {len(unpowered)} without power: {unpowered[0]}" if unpowered else "")
         if "designed for" in site.note:
             msg += f" ({site.note.split('; ', 1)[-1]})"
-        if site.electric or (site.kind == "steam_power" and len(self.base.of("steam_power")) > 1):
+        if site.electric or site.kind == "solar_field" or (site.kind == "steam_power"
+                                                             and len(self.base.of("steam_power")) > 1):
             try:
                 msg += "; " + self.connect(site)
             except BuildError as exc:
@@ -3424,11 +3427,13 @@ class Crew:
                 ps = self.power_status()
                 # the margin, or POWER_HEADROOM over what it all draws with the new module, whichever is more
                 load = ps["capacity_kw"] - ps["headroom_kw"] + add
-                if ps["headroom_kw"] - add >= max(self.POWER_MARGIN_KW, (self.POWER_HEADROOM - 1) * load):
+                need = max(self.POWER_MARGIN_KW, (self.POWER_HEADROOM - 1) * load) - (ps["headroom_kw"] - add)
+                if need <= 0:
                     break
                 self.log(f"[crew] power first: {add:.0f} kW more would leave {ps['headroom_kw'] - add:.0f} kW spare")
                 try:
-                    notes.append(self.build({"do": "build", "module": "steam_power", "engines": 2}))
+                    from .solar import power_fix
+                    notes.append(self.build(power_fix(self, need)))
                 except BuildError as exc:
                     self.foreman.note(f"power first failed: {str(exc)[:100]}")
                     break
@@ -4019,11 +4024,14 @@ class Crew:
         return {"consumption_kw": use, "production_kw": made}
 
     def power_status(self) -> dict:
-        """Power capacity (steam engines) against what our electric buildings draw, in kW. demand_kw: the game's
-        reading if it has one, else an estimate; full_load_kw: every machine at its maximum at once."""
+        """Power capacity (steam engines, and solar panels at their day's average) against what our electric
+        buildings draw, in kW. demand_kw: the game's reading if it has one, else an estimate; full_load_kw: every
+        machine at its maximum at once."""
+        from .solar import solar_kw
+        sun = solar_kw(self.base)
         # only engines that feed the grid: a station not wired in, or an engine no pole reaches, adds nothing
         cap = 900.0 * sum(max(0, int(s.params.get("engines", 1)) - int(s.health.get(UNPLUGGED, 0)))
-                          for s in self.base.of("steam_power") if s.powered is not False)
+                          for s in self.base.of("steam_power") if s.powered is not False) + sun["solar_kw"]
         full = est = ready = 0.0
         for s in self.base.sites:
             n = sum(s.health.values())
@@ -4038,7 +4046,7 @@ class Crew:
             ins = [pt for pt in s.params.get("ports", []) if (pt.get("item") or "pack" in pt) and not pt.get("fuel")]
             if ins and all(pt.get("fed") or pt.get("pack") for pt in ins):
                 ready += mine                         # a consumer with every input belted: it will run
-        meas = self.measured_power(cap)
+        meas = self.measured_power(cap + sun["solar_peak_kw"] - sun["solar_kw"])   # panels give more at noon
         demand = meas["consumption_kw"] if meas else est
         # what the base draws once its fed sites run (run 20261122-133537: 1.48 MW measured on 4.5 MW with almost
         # everything idle for lack of circuits; green, red, circuits and gears at work want more than 4.5 MW)
@@ -4052,7 +4060,7 @@ class Crew:
             booked = 0.0
         return {"capacity_kw": round(cap), "demand_kw": round(demand), "demand_source": "measured" if meas else
                 "estimated", "full_load_kw": round(full), "expected_kw": round(expected), "booked_kw": round(booked),
-                "stations": len(self.base.of("steam_power")),
+                "stations": len(self.base.of("steam_power")), **sun,
                 "headroom_kw": round(cap - max(demand, expected) - booked)}
 
     def _cell_target(self, item: str, rate: float) -> int:

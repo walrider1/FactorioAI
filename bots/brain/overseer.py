@@ -981,7 +981,7 @@ def _guard_force(crew, g: dict) -> tuple[dict, str | None]:
 
 
 PROTECT_MAX_MIN = 20.0         # an aged goal (the plan waited too long for it) is safe from pauses this long only
-BUILD_KINDS = ("research_station", "labs", "steam_power", "pumpjack")   # one of these at a time is plenty
+BUILD_KINDS = ("research_station", "labs", "steam_power", "pumpjack", "solar_field")   # one of these at a time is plenty
 
 
 def _same_build(crew, g: dict) -> dict | None:

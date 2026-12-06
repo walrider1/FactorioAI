@@ -408,7 +408,8 @@ def next_step(crew, science: dict, power: dict, path: list[str]) -> dict | None:
         return None                                   # the opening book's job
     # power before anything else: every machine stalls on a short network, so it is fixed ahead of building
     if power["headroom_kw"] < POWER_RESERVE_KW:
-        return {"do": "build", "module": "steam_power", "engines": 2}
+        from .solar import power_fix
+        return power_fix(crew, POWER_RESERVE_KW - power["headroom_kw"])
     # electric furnaces right after blue science (docs/hybrid-plan.md, section 5): the coal-fed smelters are then
     # swapped one by one (assess.electric_swap_alerts) and the coal hauling ends
     amp = electric_smelting_step(crew, science)
