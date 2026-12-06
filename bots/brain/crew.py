@@ -6762,7 +6762,11 @@ class Crew:
                     return part
             if not srcs:
                 raise BuildError(f"no source of {it} with any to spare for site {site.id}: build one first")
-            if self._manhattan(srcs[0][:2], port["end"]) <= belts.LINK_REACH:
+            # a source in reach whose only belt route is longer than a link's (LINK_ROUTE_MAX) gets the long belt here.
+            # Eval fresh 315719412: coal into two 13-furnace iron columns failed on "routes run 316 tiles, more than a
+            # link's 300" for 230 minutes, and every trunk goal answered with a relink that failed the same way
+            too_long = "more than a link's" in str((self._link_fails.get(tuple(port["end"])) or {}).get("reason") or "")
+            if self._manhattan(srcs[0][:2], port["end"]) <= belts.LINK_REACH and not too_long:
                 return f"a {it} source is within a link's reach of site {site.id}: " + self.relink(site.id, it)
         others = {tuple(t) for s, pt in self.all_ports() if pt is not port for t in (pt["end"], pt["approach"])}
         appr = tuple(port["approach"])
@@ -7299,8 +7303,10 @@ class Crew:
         if err is not None:
             raise BuildError(f"{str(err)[:160]}; {self._walls_note(port, site)}")
         if getattr(self, "_too_long", None):
+            # (it names FAR_LINK, "a link reaches": assess queues the trunk goal, which lays the long belt)
             raise BuildError(f"the only belt routes from the sources run {self._too_long} tiles, more than a link's "
-                             f"{belts.LINK_ROUTE_MAX}: build a source next to site {site.id}, or a trunk goal "
+                             f"{belts.LINK_ROUTE_MAX} (a link reaches {belts.LINK_ROUTE_MAX} tiles of belt at most): "
+                             f"build a source next to site {site.id}, or a trunk goal "
                              f'({{"do": "trunk", "site": {site.id}, "item": "{pack or port.get("item")}"}})')
         ug = "underground-belt" in self.kn.unlocked
         raise BuildError("no belt route from the source to the port even with a wide detour, taps on existing "

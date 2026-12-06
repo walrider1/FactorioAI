@@ -64,6 +64,28 @@ def test_a_route_that_detours_past_a_links_length_is_left_to_a_trunk():
     assert port["fed"] is None and crew.links == []
 
 
+def test_a_link_too_long_for_its_route_gets_its_trunk_goal_and_the_trunk_lays_the_long_belt():
+    """Eval fresh 315719412: coal into two big iron columns failed for 230 minutes on "routes run 316 tiles, more than
+    a link's 300"; no trunk goal was queued for it, and a trunk goal would only have relinked (the source is in
+    reach)."""
+    from brain.assess import far_link_fix
+    w = GridWorld(used={(x, y) for x in range(88, 92) for y in range(-65, 66)})
+    w.look = lambda *a, **k: None
+    w.doing = lambda *a: None
+    crew = _link_crew(w)
+    crew._budget = lambda item=None: {}
+    crew._fits = lambda budget, root, need, item: True
+    src = crew.base.add(Site("electric_mine", {"resource": "iron-ore", "into": "chest"}, (0, 0)))
+    src.chests.append((0.5, 0.5, "iron-plate"))
+    port = {"item": "iron-plate", "end": [180, 0], "approach": [179, 0], "fed": None}
+    site = crew.base.add(Site("factory", {"item": "x", "ports": [port]}, (181, 0)))
+    with pytest.raises(BuildError) as exc:
+        crew._link_port(port, site, [(0.5, 0.5, src)], [], kind="item")
+    crew._note_link_fail(tuple(port["end"]), "iron-plate", site, str(exc.value))
+    assert far_link_fix({"why": str(exc.value), "into_site": site.id, "item": "iron-plate"}) ==         {"do": "trunk", "site": site.id, "item": "iron-plate"}
+    assert "trunk carries iron-plate" in crew.trunk(site.id, "iron-plate") and port["fed"] == [0.5, 0.5]
+
+
 def test_a_trunk_goal_lays_one_long_belt_from_the_far_source_into_the_port():
     w = GridWorld()
     w.look = lambda *a, **k: None
