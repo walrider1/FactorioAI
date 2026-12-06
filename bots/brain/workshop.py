@@ -569,6 +569,10 @@ class Workshop(Module):
         floor between the two gets both without pumps); else on the base's side of the field."""
         jacks = self._jacks(base)
         hub = base.centre or (0.0, 0.0)
+        # only a field whose crude a pipe can take: eval yellow-2 (yellow-stream) put the electric-engine floor
+        # beside the oil block's field, whose pumpjack output is built over, 600 tiles from the free pumpjack
+        ports = self._jack_ports(w, base, set()) if getattr(getattr(w, "kn", None), "ports", None) else []
+        jacks = [j for j in jacks if any(math.dist(j, p) <= 3 for p in ports)] or jacks
         first = min(jacks, key=lambda j: math.dist(j, hub))
         field = [j for j in jacks if math.dist(j, first) <= 24]
         cx, cy = sum(x for x, _ in field) / len(field), sum(y for _, y in field) / len(field)

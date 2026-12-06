@@ -559,3 +559,18 @@ def test_a_workshop_short_of_a_few_pipes_stands_with_gaps_for_repair():
     w.run = type("Run", (), {"place": staticmethod(lambda *a: {"ok": True})})()
     site = ws.build(w, base, {"item": "battery", "per_minute": 4})
     assert {tuple(g[2]) for g in site.params["pipe_gaps"]} == refuse
+
+
+@needs_catalog
+def test_an_oil_floor_goes_beside_a_pumpjack_whose_crude_a_pipe_can_take():
+    """Eval yellow-2 (yellow-stream): the electric-engine floor was put beside the pumpjack nearest the base, whose
+    output the oil block had built over, 600 tiles from the free one, and no crude line could reach it."""
+    from brain.modules import Site
+    from brain.workshop import Workshop
+    kn = _kn()
+    w, base = FakeWorld(kn), PumpBase()
+    base.sites.append(Site("pumpjack", {"count": 1}, (10.5, 120.5), entities=[("pumpjack", 10.5, 120.5, "north")]))
+    jack = {(x, y) for x in range(39, 42) for y in range(-42, -39)}
+    w.used |= {(x, y) for x in range(36, 45) for y in range(-45, -36)} - jack     # built over on every side
+    home = Workshop()._oil_home(base, w)
+    assert math.dist(home, (10.5, 120.5)) < math.dist(home, (40.5, -40.5))
