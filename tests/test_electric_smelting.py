@@ -240,6 +240,52 @@ def test_the_least_risky_coal_fed_site_is_swapped_first_with_its_power_booked():
     assert cg["with"]["furnace"] == ELECTRIC_FURNACE and cg["with"]["count"] == 4
 
 
+def _next_science_building(monkeypatch, crew):
+    from brain import build_order
+    monkeypatch.setattr(build_order, "front", lambda z, crew: {"state": "next"})
+    crew.zones = object()
+
+
+def test_a_column_out_of_coal_is_swapped_first_even_while_the_next_science_is_built(monkeypatch):
+    # eval base-late (12-06): no electric swap in any late game, the next science's blocks always being built, while
+    # far columns stood cold on coal routes of 300+ tiles
+    crew, w, _ = _swap_crew()
+    _next_science_building(monkeypatch, crew)
+    w.stats = {"items": {"advanced-circuit": {"made_per_min": 6.0, "used_per_min": 5.5}}}   # barely any to spare
+    row = _coal_row(crew)
+    col = _coal_column(crew)
+    assert electric_swap_alerts(crew) == []                       # nothing cold: the next science first, as before
+    col.health["no_fuel"] = 2                                     # half its furnaces out of coal
+    [a] = electric_swap_alerts(crew)
+    assert a["fix"]["site"] == col.id and "2 of 4 furnaces out of coal" in a["what"]
+    assert upgrade.swap_candidates(crew)[0] is col and upgrade.swap_candidates(crew)[1] is row
+    w.milestones = {}
+    assert electric_swap_alerts(crew) == []                       # never before blue science runs
+
+
+def test_a_column_whose_coal_belt_cannot_be_laid_counts_as_cold(monkeypatch):
+    crew, w, _ = _swap_crew()
+    _next_science_building(monkeypatch, crew)
+    col = _coal_column(crew)
+    col.params["ports"] = [{"item": "coal", "end": [3, 9], "approach": [4, 9], "fuel": True, "fed": None}]
+    assert upgrade.coal_starved(crew, col) == ""
+    crew._link_fails = {(3, 9): {"n": 3, "reason": "the only belt routes from the sources run 316 tiles"}}
+    assert "cannot be laid" in upgrade.coal_starved(crew, col)
+    col.params["ports"][0]["fed"] = True                          # linked after all: not cold
+    assert upgrade.coal_starved(crew, col) == ""
+
+
+def test_coal_short_for_the_whole_base_swaps_the_first_site_now(monkeypatch):
+    crew, w, _ = _swap_crew()
+    _next_science_building(monkeypatch, crew)
+    row = _coal_row(crew)
+    crew.coal_budget = lambda: {"mined_per_min": 40.0, "burned_per_min": 55.0, "net_per_min": -15.0}
+    [a] = electric_swap_alerts(crew)
+    assert a["fix"]["site"] == row.id and "burns more coal than it mines" in a["what"]
+    crew.coal_budget = lambda: {"mined_per_min": 60.0, "burned_per_min": 55.0, "net_per_min": 5.0}
+    assert electric_swap_alerts(crew) == []
+
+
 def test_no_swap_before_electric_furnaces_or_while_they_cannot_be_made():
     crew, w, _ = _swap_crew()
     _coal_row(crew)
