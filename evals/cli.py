@@ -248,8 +248,11 @@ def run_one(scenario: str, *, checkpoint: str | None = None, seed: int | None = 
     log_path = LOGS / f"{eval_id}.log"
     with _launch_lock:                  # a fresh game's folder is named by the arena: find it before the next starts
         before = {p.name for p in EVAL_RUNS.iterdir() if p.is_dir()}
+        # this checkout's arena and bots first: the venv is shared (a junction to freeplay's), and its editable
+        # install points arena.exe at freeplay\, the stream's checkout. Before 2026-12-06 every eval ran that code
+        env = {**os.environ, "PYTHONPATH": os.pathsep.join(p for p in (str(ROOT), os.environ.get("PYTHONPATH")) if p)}
         proc = subprocess.Popen(argv, cwd=ROOT, stdout=open(log_path, "ab"), stderr=subprocess.STDOUT,
-                                stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
+                                stdin=subprocess.DEVNULL, creationflags=NO_WINDOW, env=env)
         say(f"[w{worker}] {scenario} on {where} ({profile}, budget {scen['budget_min']:g} min) pid {proc.pid}")
         if run_dir is None:
             t0 = time.time()
