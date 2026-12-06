@@ -8,6 +8,57 @@ One entry per change that was measured, newest first. Each entry gives:
 
 Keep entries short; the numbers are in results.jsonl.
 
+## 2026-12-06: yellow science, from the purple-yellow checkpoints (labels `yellow-2`, `yellow-3`, branch `yellow`, profile rules)
+
+Suite `yellow` (purple-yellow on yellow-stream and late-f315, 240 min, pass at yellow 2 a minute over 30 min), against
+`base-late` (b7963ca, rows in freeplay-next's results.jsonl).
+
+**What blocked yellow (base-late logs):**
+- late-f315: era 4 never opened. "segment 5 not opened: mixed lane at (-87, 78)": a built growth copy (make-8) was
+  dropped from the new segment's plan when the kit changed, and its slot was given to a yellow block.
+- yellow-stream: era 4 was open, but nothing asked for its blocks: the build order stopped at FINAL_ERA (3), and
+  the labs have no yellow lane for the science check.
+- Both: the processing-unit, battery and electric-engine workshops planned whole chains (processing units at 10 a
+  minute: 26 machines and 727 crude a minute) and failed gathering 1777 iron plates.
+
+**Changes:**
+- 760235b: built blocks and copies keep their slots when a segment is planned again; the build order covers an
+  open era past FINAL_ERA; workshops take what the floorplan makes (bus items, the oil block's plastic and sulfur) as
+  supplied, so processing units are 4 machines and no refinery; the courier takes bus items out of their machines.
+- 0104dd9: evals start the game with this checkout on PYTHONPATH. The shared .venv's editable install points at
+  `freeplay\`, so every eval before it played the stream checkout's code. **`yellow-1` rows are invalid** for this
+  reason (stopped early).
+- 53cd6e3: a workshop is "mostly failed" against everything it placed, not its cell buildings only (yellow-2: a
+  131-building battery workshop was torn down over one refused pipe); a new segment's head-input workshops queue
+  first after the rule floor (yellow-2, late-f315: still waiting 60 min after the era opened).
+- 77f43c3: an oil floor goes beside a pumpjack whose output a pipe can take (yellow-2: the electric-engine floor
+  went beside the oil block's field, 600 tiles from the free pumpjack).
+
+**Results (no game makes yellow; nothing passes):**
+
+| game | label | end red / green / blue / purple | dead red / green / blue / purple |
+|---|---|---|---|
+| yellow-stream | base-late | 3.6 / 3.8 / 19.7 / 0 | 85.9 / 85.9 / 77.0 / 168.5 |
+| yellow-stream | yellow-2 | 16.6 / 12.2 / 2.0 / 0 | 73.3 / 73.3 / 74.5 / 141.4 |
+| yellow-stream | yellow-3 | 5.1 / 14.0 / 5.5 / 0 | 11.7 / 11.7 / 11.7 / 133.1 |
+| late-f315 | base-late | 14.6 / 11.2 / 3.3 / 1.1 | 26.2 / 56.0 / 52.2 / 83.2 |
+| late-f315 | yellow-2 | 5.4 / 0 / 0 / 4.7 | 15.1 / 74.9 / 90.2 / 74.9 |
+| late-f315 | yellow-3 | 6.1 / 0 / 0 / 2.1 | 16.0 / 95.8 / 102.7 / 0 |
+
+The yellow chain now gets built: in yellow-3 the utility block stands at minute 817 (yellow-stream) and 718
+(late-f315); robot frame, low-density structure and the third circuit block stand before it. The battery workshop
+stands (yellow-stream, 849). What stops yellow now: the electric-engine workshop (lubricant needs crude and water on
+one floor) finds no water route at the oil floor beside the free pumpjack (yellow-stream) or no crude route
+(late-f315), and the processing-unit and battery workshops fail on "no pipe route for water ... to its net".
+
+**Worse somewhere:** late-f315 loses green and blue for the last 75 to 100 min (base-late: 52 to 56). Its era-4
+blocks (a third circuit block, low-density structure) take copper and iron from a bus that is already short (iron
+patches near the base mined out, copper 28 a minute at the end). Not fixed.
+
+`compare` cannot see base-late (another checkout's results); compared by hand above. **Decision:** not ready to merge
+as "no worse" (late-f315). The era-4 opening fixes are needed for yellow at all; the plate competition and the
+workshops' water and crude routes are next.
+
 ## 2026-12-05: evals on the stream code (label `stream-1204`, commit a81dc00, profile rules)
 
 The stream's code (`next-fixes`) against `main`'s baselines: `baseline-1201` for the saves and boots, `old-bus` for the
