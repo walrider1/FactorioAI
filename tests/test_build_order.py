@@ -55,6 +55,29 @@ def test_an_open_era_past_the_final_one_joins_the_order():
                                                            keys.index("make-flying-robot-frame#0"))
 
 
+def test_a_step_past_the_final_era_waits_while_a_lower_science_starves(monkeypatch):
+    """Eval yellow-3 (late-f315): green and blue starved from minute 610 while the crew built yellow's blocks and
+    workshops; base-late fed its furnaces and recovered. Yellow's steps wait while a lower science starves, and go
+    up once it runs again (a science backed up behind full labs is not starving)."""
+    from brain import build_order, zones
+    from brain.modules import Base, Site
+    crew = SimpleNamespace(base=Base(), urgent=[])
+    green = Site("factory", {"item": "logistic-science-pack", "segment_block": "make-logistic-science-pack#0"}, (0, 0))
+    crew.base.add(green)
+    z = type("Z", (), {"opened": {5: {}}})()
+    step = {"key": "make-low-density-structure#0", "kind": "block", "item": "low-density-structure",
+            "era": zones.FINAL_ERA + 1, "n": 19, "state": "next", "recipes": []}
+    monkeypatch.setattr(build_order, "has_order", lambda z: True)
+    monkeypatch.setattr(build_order, "front", lambda z, crew: step)
+    asked = []
+    monkeypatch.setattr(z.__class__, "block_by_key", lambda self, k: asked.append(k), raising=False)
+    green.health = {"item_ingredient_shortage": 8, "working": 2}
+    assert "waits: logistic-science-pack starves" in zones.order_check(crew, z, 100.0) and not asked
+    green.health = {"full_output": 8, "working": 2}
+    zones.order_check(crew, z, 100.0)
+    assert asked == ["make-low-density-structure#0"]
+
+
 def test_every_block_comes_after_what_it_draws_on():
     """Oil before advanced circuits, steel before engines, and every pack after its parts, through FINAL_ERA."""
     from brain import build_order

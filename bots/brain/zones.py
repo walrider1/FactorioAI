@@ -3193,6 +3193,10 @@ def order_check(crew, z, now: float) -> str:
     f = build_order.front(z, crew)
     if f is None:
         return ""
+    if f.get("era", 0) > FINAL_ERA:
+        starved = science_starved(crew)
+        if starved:                            # past the final era only while the sciences below it run
+            return f"zones: build order step {f['n']} ({f['key']}) waits: {starved} starves"
     asked = z.__dict__.setdefault("order_asked", {})
     # a step's research and its build are two questions: the oil block stood 12 minutes after its last research (stream
     # run 1204, minute 229) because that research had been asked for just before
@@ -3242,6 +3246,23 @@ def order_check(crew, z, now: float) -> str:
         _first_feeds(crew)
         return f"zones: build order step {f['n']} ({f['key']}) " + ("moved up in the queue" if moved else "queued")
     return ""
+
+
+def science_starved(crew) -> str:
+    """The science packs whose slot factories mostly wait for ingredients ("" when none): what an era past the final
+    one would draw on. Eval yellow-3 (late-f315): green and blue starved from minute 610 (furnaces out of coal, as in
+    base-late) while the crew built the third circuit, robot-frame, low-density and utility blocks and the yellow
+    workshops; base-late fed the furnaces at 707 and recovered, these games never did."""
+    from .gaps import WAITING
+    out = []
+    for s in getattr(crew.base, "sites", ()):
+        item, h = (s.params or {}).get("item"), s.health or {}
+        total = sum(h.values())
+        if (item in SCIENCE_PACKS and item not in ("utility-science-pack", "space-science-pack", "military-science-pack")
+                and (s.params or {}).get("segment_block") and total
+                and sum(h.get(k, 0) for k in WAITING) >= 0.5 * total and item not in out):
+            out.append(item)
+    return ", ".join(out)
 
 
 def order_now(crew) -> None:
@@ -5360,6 +5381,9 @@ def propose_inputs(crew, n: int, items) -> str:
     except Exception:  # noqa: BLE001
         want = {}
     from . import build_order
+    starved = science_starved(crew) if z.era_of(n) > FINAL_ERA else ""
+    if starved:
+        return f"head inputs wait: {starved} starves"
     out = []
     for item in items:
         if not build_order.allows(z, crew, item=item):
