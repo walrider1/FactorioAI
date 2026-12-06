@@ -61,6 +61,29 @@ def test_planner_blue_science_chain():
     assert "advanced-circuit" not in {c.recipe for c in spare.cells}      # built cells' spare is used first
 
 
+def test_yellow_workshops_take_what_the_floorplan_makes_and_need_no_refinery_for_acid():
+    """Stream 1204: each yellow workshop planned its own circuits, plastic, sulfur and refinery (26 machines and 727
+    crude a minute for 10 processing units) and none was built. Bus items come by courier like plates."""
+    from types import SimpleNamespace
+    from brain.modules import Base, Site
+    from brain.production import Planner
+    from brain.workshop import Workshop
+    base = Base()
+    for item in ("electronic-circuit", "advanced-circuit", "engine-unit"):
+        base.add(Site("factory", {"item": item, "slot": "make-0"}, (0, 0)))
+    base.add(Site("factory", {"item": "iron-gear-wheel"}, (0, 0)))         # free-form: not the floorplan's
+    base.add(Site("oil_zone", {}, (0, 0)))
+    made = Workshop.bus_made(base)
+    assert made == {"electronic-circuit", "advanced-circuit", "engine-unit", "plastic-bar", "sulfur"}
+    kn = _kn()
+    pu = Planner(kn, "fast-inserter").plan("processing-unit", 10, supplied=made)
+    assert {c.recipe for c in pu.cells} == {"processing-unit", "sulfuric-acid"} and "crude-oil" not in pu.fluids
+    assert {"electronic-circuit", "advanced-circuit", "sulfur"} <= set(pu.raw)
+    assert {c.recipe for c in Planner(kn).plan("battery", 5, supplied=made).cells} == {"battery", "sulfuric-acid"}
+    sulfur = Planner(kn).plan("sulfur", 10, supplied=made)                 # never the item itself
+    assert "sulfur" in {c.recipe for c in sulfur.cells}
+
+
 # ------------------------------------------------------------------ a whole floor on a fake map
 class FakeWorld:
     """Open flat ground, a lake to the east, nothing built."""

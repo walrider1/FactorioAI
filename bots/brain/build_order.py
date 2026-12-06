@@ -54,8 +54,9 @@ def _keyed(specs) -> list[tuple[str, object]]:
     return out
 
 
-def plan_steps(kit) -> list[dict]:
-    """Every step through zones.FINAL_ERA, in build order. Each step is a dict:
+def plan_steps(kit, upto: int | None = None) -> list[dict]:
+    """Every step through zones.FINAL_ERA (or the later era `upto`, once it is open), in build order. Each step is a
+    dict:
     - "key": the block key, "oil", or "input:<item>";
     - "kind": "block", "labs", "oil" or "input";
     - "item": the product;
@@ -63,12 +64,13 @@ def plan_steps(kit) -> list[dict]:
     - "recipes": the recipes it needs unlocked;
     - "needs": the bus items it takes."""
     from . import zones
-    ck = (kit, zones.FINAL_ERA)
+    upto = max(zones.FINAL_ERA, upto or 0)
+    ck = (kit, upto)
     if ck in _CACHE:
         return _CACHE[ck]
     steps: list[dict] = []
     done: set[str] = set()
-    for era in range(1, zones.FINAL_ERA + 1):
+    for era in range(1, upto + 1):
         try:
             keyed = _keyed(zones.segment_specs(era, kit))
         except Exception:  # noqa: BLE001 - an era the kit cannot plan: the order stops at the last one it can
@@ -199,7 +201,9 @@ def steps_of(z) -> list[dict]:
     line only make-iron-gear-wheel#1 (a copy) fed. The copy was never in the order. Its block, make-iron-gear-wheel#0,
     was backed up on its own line and never ran flat out. So the copy never went up, and green science made nothing
     for 70 minutes."""
-    steps = plan_steps(_kit(z))
+    # an open era past FINAL_ERA (yellow) follows the order too: nothing else put its blocks up (stream 1204: yellow
+    # opened at minute 618, and by 746 no low density structure, robot frame or utility science block was asked for)
+    steps = plan_steps(_kit(z), z.era_of(z.current) if getattr(z, "opened", None) and hasattr(z, "era_of") else None)
     try:
         segs = [z.segment(n) for n in z.live()]
     except Exception:  # noqa: BLE001 - no segment to look at (a stub, a world not opened): the plan's order

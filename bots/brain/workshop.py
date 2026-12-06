@@ -220,6 +220,18 @@ class Workshop(Module):
                             made[k] = made.get(k, 0.0) + v
         return {k: v - used.get(k, 0.0) for k, v in made.items() if v - used.get(k, 0.0) > 0.5}
 
+    @staticmethod
+    def bus_made(base) -> set[str]:
+        """Items the floorplan's machines already make (its slot factories, the oil block): a cell takes them as the
+        courier brings them (Crew._grab: out of the machines), it does not make them again. Stream 1204: the yellow
+        workshops each planned their own circuits, plastic, sulfur and refinery (26 machines and 727 crude a minute
+        for 10 processing units), and none was ever built."""
+        out = {s.params["item"] for s in base.of("factory") if s.params.get("item") and s.params.get("slot")}
+        if base.of("oil_zone"):
+            from .oil_zone import OIL_ITEMS
+            out |= set(OIL_ITEMS)
+        return out
+
     # The overnight zones test (seed 737373): one refinery on basic oil processing was built for 30 plastic a
     # minute (330 gas of its 540). Every sulfur build after it planned a second refinery with its own crude line,
     # found no pipe route for that crude across the crowded oil floor, and failed 15 times in 800 game minutes:
@@ -362,7 +374,7 @@ class Workshop(Module):
         planner = Planner(w.kn, inserter_kind(w.kn))
 
         def plan_for(floor):
-            pl = planner.plan(item, rate, spare=self.spare(base, floor, w))
+            pl = planner.plan(item, rate, spare=self.spare(base, floor, w), supplied=self.bus_made(base))
             if pl.blocked:
                 raise BuildError(f"no recipe a cell can use for {pl.blocked} (needed for {item})")
             if not pl.cells:

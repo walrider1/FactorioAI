@@ -242,3 +242,20 @@ def test_engine_units_for_pumps_come_out_of_the_machines_that_make_them():
     assert c.can_obtain("pump", 2)
     c._make({"pump": 2})
     assert c.w.inventory["pump"] == 2 and c.w.chests[(5.5, 5.5)]["engine-unit"] == 2
+
+
+def test_the_courier_takes_bus_items_out_of_their_machines_only_when_it_asks():
+    """The yellow workshops take circuits and sulfur the floorplan makes: they ride the bus, so the courier takes
+    them out of the machines (the oil block's chemical plants too). Kits never walk the machines for them."""
+    kn = _kn()
+    c = _crew(kn, {(5.5, 5.5): {"advanced-circuit": 6}, (9.5, 5.5): {"sulfur": 30}})
+    c.from_storage = lambda *a, **k: 0
+    s = c.base.add(Site("factory", {"item": "advanced-circuit", "slot": "make-4"}, (5, 5)))
+    s.entities = [("assembling-machine-2", 5.5, 5.5, "north")]
+    o = c.base.add(Site("oil_zone", {}, (9, 5)))
+    o.entities = [("chemical-plant", 9.5, 5.5, "north")]
+    assert c._grab("advanced-circuit", 4, machines=True) == 0             # its machines are not backed up
+    s.health, o.health = {"full_output": 1}, {"full_output": 3}
+    assert c._grab("advanced-circuit", 4) == 0                             # a kit's grab: chests only
+    assert c._grab("advanced-circuit", 4, machines=True) == 4
+    assert c._grab("sulfur", 20, machines=True) == 20

@@ -4138,7 +4138,7 @@ class Crew:
                         continue
                     spare = lambda: self.w.inventory.get(it, 0) - self.reserved.get(it, 0)
                     if spare() < give:
-                        self._grab(it, give - max(0, spare()), reach=reach)
+                        self._grab(it, give - max(0, spare()), reach=reach, machines=True)
                     give = min(give, max(0, spare()))           # never what the goal in hand is gathering
                     if give <= 0:
                         short[it] = short.get(it, 0) + target - have.get(it, 0)
@@ -4158,9 +4158,9 @@ class Crew:
                 self.foreman.note(f"workshop short of {', '.join(list(short)[:4])}: more supply needed")
             return msg
 
-    def _grab(self, item: str, n: int, reach: float | None = None) -> int:
+    def _grab(self, item: str, n: int, reach: float | None = None, machines: bool = False) -> int:
         """Up to n of an item without waiting: storage, then chests and furnaces of our mines and cells (reach: only
-        those that close to the character)."""
+        those that close to the character); `machines`, then the bus's machines that make it (from_machines)."""
         got = self.from_storage(item, n, reach=reach)
         if got >= n:
             return got
@@ -4173,6 +4173,8 @@ class Crew:
                 break
             self.ensure_space(6)
             got += self.w.extract(x, y, item, n - got)
+        if got < n and machines and reach is None:     # a bus item (circuits, sulfur): out of its machines
+            got += self.from_machines(item, n - got, hand=True)
         return got
 
     def _chest_contents(self, cells) -> dict[tuple, dict[str, int]]:
@@ -8371,20 +8373,30 @@ class Crew:
         except Exception:  # noqa: BLE001 - cannot tell: say no rather than fail a build on it
             return False
 
-    def _bus_makers(self, item: str | None = None) -> list[Site]:
-        """Factories whose product only machines make and only the bus carries (engine units, for one)."""
-        return [s for s in self.base.of("factory") if s.params.get("item") and not s.chests
-                and item in (None, s.params["item"]) and self.kn.recipe_for(s.params["item"], hand=True) is None]
+    def _bus_makers(self, item: str | None = None, hand: bool = False) -> list[Site]:
+        """Factories whose product only the bus carries and (unless `hand`) only machines make (engine units, for
+        one); with `item` and `hand`, the oil block too when it makes that item (plastic, sulfur)."""
+        out = [s for s in self.base.of("factory") if s.params.get("item") and not s.chests
+               and item in (None, s.params["item"]) and (hand or self.kn.recipe_for(s.params["item"], hand=True) is None)]
+        if hand and item is not None:
+            from .oil_zone import OIL_ITEMS
+            out += [s for s in self.base.of("oil_zone") if item in OIL_ITEMS]
+        return out
 
-    def from_machines(self, item: str, n: int) -> int:
+    def from_machines(self, item: str, n: int, hand: bool = False) -> int:
         """Up to n of a machine-only item, out of the machines that make it: no hand crafts it and no chest holds it.
-        Stream 1204: every yellow science workshop's water line wanted 2 pumps, with 12 engine units in the machines."""
+        Stream 1204: every yellow science workshop's water line wanted 2 pumps, with 12 engine units in the machines.
+        `hand`: any item the bus carries (the courier's circuits and sulfur for the yellow workshops' cells)."""
         got = 0
-        for s in self._bus_makers(item):
+        for s in self._bus_makers(item, hand):
+            # `hand`: only a site whose machines stand backed up (the courier comes every round: no walk past
+            # machines whose inserters keep them empty), and only as many machines as stand so
+            tries = 2 * int((s.health or {}).get("full_output", 0)) if hand else len(s.entities)
             for name, x, y, _ in s.entities:
-                if got >= n:
+                if got >= n or tries <= 0:
                     break
-                if name.startswith("assembling-machine"):
+                if name.startswith("assembling-machine") or name == "chemical-plant":
+                    tries -= 1
                     got += self.w.extract(x, y, item, n - got)
         if got:
             self.log(f"[crew] took {got} {item} out of the machines that make it")

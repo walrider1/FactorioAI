@@ -43,6 +43,18 @@ def test_era_one_goes_gears_red_labs_circuits_green():
                     "make-electronic-circuit#0", "make-logistic-science-pack#0"]
 
 
+def test_an_open_era_past_the_final_one_joins_the_order():
+    """Stream 1204: yellow opened at minute 618 and by 746 nothing had asked for its blocks (the order stopped at
+    FINAL_ERA, and the labs have no yellow lane for science_check)."""
+    from brain import build_order, zones
+    plain = build_order.plan_steps(_kit())
+    more = build_order.plan_steps(_kit(), zones.FINAL_ERA + 1)
+    assert more[:len(plain)] == plain and all(s["era"] <= zones.FINAL_ERA for s in plain)
+    keys = [s["key"] for s in more[len(plain):]]
+    assert keys.index("make-utility-science-pack#0") > max(keys.index("make-low-density-structure#0"),
+                                                           keys.index("make-flying-robot-frame#0"))
+
+
 def test_every_block_comes_after_what_it_draws_on():
     """Oil before advanced circuits, steel before engines, and every pack after its parts, through FINAL_ERA."""
     from brain import build_order

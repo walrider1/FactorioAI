@@ -2415,7 +2415,7 @@ def _design_segment(z: Zones, n: int, kit, fp, growth: bool = False, skip: froze
     # every block of the last era keeps its slot, and so does a copy that was built (it stands there: an extra
     # block planned onto it would find its slot taken and go free-form)
     keep = {b.key: b.slot for b in (prev.blocks if prev is not None else [])
-            if b.ok and (not b.growth or b.key in built_prev)}
+            if b.ok and (b.key in built_prev or not (b.growth or b.spec.id.startswith("extra-")))}
     # the slots the last era's copies hold, planned or built: never an extra block's (a mall block's). Run
     # 20261130-150303, minute ~222: a transport-belt extra was planned into reserve-1, where the gear copy
     # make-iron-gear-wheel#1 stood built; the plan reworked it and the circuit copy, and the bus was laid again
@@ -2450,6 +2450,20 @@ def _design_segment(z: Zones, n: int, kit, fp, growth: bool = False, skip: froze
     elif growth:                           # copies for the spare slots the era's own blocks leave free
         plan += [(s, True) for s in growth_specs([s for s in specs if s.id not in skip],
                                                  min(SPARE_SLOTS, len([sl for sl in spare if sl.id not in used])))]
+    # a built block of the last era that this plan has no key for stays as it stands, its slot taken before any new
+    # block picks one: a copy (this plan has no room or no wish for copies; run 20261130-150303 reworked the gear and
+    # circuit copies when a transport-belt extra joined) or, linear, an own block of a spec the new kit plans fewer
+    # copies of (eval base-late, late-f315: the built make-advanced-circuit#1 left the yellow plan, utility science
+    # was planned into its slot onto its copper tap, and the era stayed shut on a mixed lane)
+    cnt: dict[str, int] = {}
+    keys = set()
+    for spec, grow in plan:
+        keys.add(grow if isinstance(grow, str) else f"{spec.id}#{cnt.get(spec.id, 0)}")
+        cnt[spec.id] = cnt.get(spec.id, 0) + 1
+    for b in (prev.blocks if prev is not None else []):
+        if b.ok and (b.growth or linear) and b.key in built_prev and b.key not in keys and b.slot.id not in used:
+            seg.blocks.append(SegBlock(b.key, b.spec, b.slot, b.wd, n=n, growth=b.growth))
+            used.add(b.slot.id)
     for spec, grow in plan:
         copy = counts.get(spec.id, 0)
         counts[spec.id] = copy + 1
@@ -2518,7 +2532,8 @@ def _design_segment(z: Zones, n: int, kit, fp, growth: bool = False, skip: froze
         else:
             others = {sid for k2, sid in smap.items() if k2 != key}
             own = [sl for sl in own if sl.id not in others] or own
-            own = [sl for sl in own if sl.id not in held] or own
+            # linear: never a slot a block of the last era keeps (it stands there, or will); a free reserve slot
+            own = [sl for sl in own if sl.id not in held] or ([] if linear else own)
             free = [sl for sl in spare if sl.id not in used and sl.id not in held]
             if extra:                      # never a copy's slot; nor one add_extra found clashing (it grew the spine)
                 free = [sl for sl in free if sl.id not in copy_slots and sl.id not in avoid]
@@ -2536,8 +2551,8 @@ def _design_segment(z: Zones, n: int, kit, fp, growth: bool = False, skip: froze
             if best is None:
                 best = SegBlock(key, spec, slot, None, problems=errs or [f"{key}: no design in {slot.id}"], n=n,
                                 growth=grow)
-        if grow and (best is None or not best.ok):
-            continue                       # a copy that fits nowhere is simply not planned
+        if (grow or extra) and (best is None or not best.ok):
+            continue                       # a copy or an unbuilt extra that fits nowhere is simply not planned
         if best is None:
             seg.problems.append(f"no slot for {key}")
             continue
@@ -2546,14 +2561,6 @@ def _design_segment(z: Zones, n: int, kit, fp, growth: bool = False, skip: froze
         else:
             seg.problems += best.problems
         seg.blocks.append(best)
-    # a built copy of the last era stays in the plan as it stands, also when this plan has no room or no wish for
-    # copies (an extra block took the spare count, growth off): dropping it reworked a built factory (run
-    # 20261130-150303: make-iron-gear-wheel#1 and make-electronic-circuit#1 when a transport-belt extra joined)
-    have = {b.key for b in seg.blocks}
-    for b in (prev.blocks if prev is not None else []):
-        if b.ok and b.growth and b.key in built_prev and b.key not in have and b.slot.id not in used:
-            seg.blocks.append(SegBlock(b.key, b.spec, b.slot, b.wd, n=n, growth=True))
-            used.add(b.slot.id)
     if targets:
         seg.__dict__["targets"] = targets
     heads = {t.item: t.tile for ln in (old_bus.lines.values() if old_bus is not None else ()) for t in ln.terms

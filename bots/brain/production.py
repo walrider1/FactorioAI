@@ -123,10 +123,12 @@ class Planner:
 
     # ------------------------------------------------------------ planning
     def plan(self, item: str, per_minute: float, spare: dict[str, float] | None = None,
-             margin: float = 1.1) -> Plan:
+             margin: float = 1.1, supplied=frozenset()) -> Plan:
         """Walk the recipe tree from `item` down to supplied items and fluid sources. spare: what cells already
-        built make beyond what they use (per minute); it is used before new cells are planned."""
+        built make beyond what they use (per minute); it is used before new cells are planned. supplied: more
+        items the courier brings like plates (what the base's machines make already), never `item` itself."""
         spare = dict(spare or {})
+        supplied = set(SUPPLIED) | (set(supplied) - {item})
         p = Plan(item, per_minute)
         want: dict[str, float] = {}                 # recipe -> crafts a minute
         order: list[str] = []                       # recipes, consumers first
@@ -143,7 +145,7 @@ class Planner:
                     byprod[it] = max(0.0, byprod[it] - use)
             if rate <= 1e-9:
                 return
-            if it in SUPPLIED:
+            if it in supplied:
                 p.raw[it] = p.raw.get(it, 0.0) + rate
                 return
             if it in SOURCES:

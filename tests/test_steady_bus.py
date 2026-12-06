@@ -82,3 +82,32 @@ def test_yellow_sciences_blocks_join_a_standing_bus():
         _build_all(z, crew, n)
     assert "make-utility-science-pack#0" in {b.key for b in seg.blocks if b.ok}
     assert "labs-e4#0" not in {b.key for b in seg.blocks}
+
+
+
+def test_built_blocks_keep_their_slots_when_yellow_opens_with_a_new_kit():
+    """Eval base-late, late-f315: the yellow plan, drawn with faster machines, had one advanced-circuit block where
+    purple had two; the built make-advanced-circuit#1 left the plan, utility science was planned into its slot onto
+    its copper tap, and the era stayed shut on a mixed lane."""
+    from types import SimpleNamespace
+    w, z, base = _segment1_built(FIXTURE)
+    crew = _crew_for(z, base, unlocked=set())
+    built = {}
+    for era in range(2, 5):
+        n = z.current + 1
+        crew.kn.unlocked = _recipes(era)
+        if era == 4:
+            w.kn = SimpleNamespace(researched={"automation", "automation-2", "logistics",
+                                               "advanced-material-processing", "advanced-material-processing-2"})
+            z.__dict__.setdefault("no_growth", set()).add(n)          # planned without copies
+        seg, why = _open_era(z, w, crew, n, era, [])
+        assert seg is not None and not seg.problems, (era, why)
+        if era < 4:
+            for b in seg.blocks:                                      # every block built, its copies too
+                if b.ok and not z.is_built(b) and z.block_open(b, crew):
+                    z.mark_built(b, (0, 0))
+            built = {b.key: b.slot.id for b in seg.blocks if b.ok}
+    now = {b.key: b.slot.id for b in seg.blocks if b.ok}
+    assert {k: now.get(k) for k in built} == built                    # nothing built leaves its slot
+    assert len(now) == len(set(now.values()))
+    assert "make-utility-science-pack#0" in now
