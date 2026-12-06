@@ -153,8 +153,6 @@ def test_a_head_columns_line_is_joined_from_the_side_or_turning_in_behind_its_fi
     crew.kn.unlocked = set()
     steps = outposts.plan_trunk(crew, (20, -1), tgt)
     assert steps[-1] == ("belt", (10, -1), "south") and steps[-2][1] == tuple(tgt["approach"])
-    plan = crew._plan_link(tgt, [(20.5, -1.5, None)], [], 40, False, fresh=0.0)    # a boost link (eval far-3, f757)
-    assert plan["steps"][-1] == ("belt", (10, -1), "south")
 
 
 def test_an_outpost_never_puts_more_on_one_trunk_than_its_belt_carries():

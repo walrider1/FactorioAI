@@ -6245,7 +6245,7 @@ class Crew:
         stays straight), pointing into it. A port-like target for each, with the link it joins. A kept belt whose
         source came down (its inserter taken up) is joined head-on too: a belt running into its first tile from
         behind, where the inserter stood. Run 20261124-015025: kept belts with no straight stretch to join from
-        the side were taken up and relinked. With `turns` (for a planner that keeps a port's "facing": plan_trunk, _plan_link) a
+        the side were taken up and relinked. With `turns` (for a planner that keeps a port's "facing": plan_trunk) a
         line's first tile may be joined by a belt that turns into the tile behind it from the side."""
         from . import belts
         others = {tuple(t) for s, pt in self.all_ports() for t in (pt["end"], pt["approach"])}
@@ -6371,7 +6371,7 @@ class Crew:
             return False
         chain = [ln for ln in self.links if ln["item"] == item and ln.get("boost_into") is None
                  and ln.get("kind") not in ("trunk", "science") and self._coal_root(ln) == tuple(root)]
-        return bool(chain and self._sideload_ports(chain, item, turns=True))
+        return bool(chain and self._sideload_ports(chain, item))
 
     def boost_links(self) -> tuple[list[str], list[str]]:
         """Feed a spare source into every chain whose ports take more than its source gets (any item): a belt
@@ -6398,7 +6398,7 @@ class Crew:
                 continue
             site = self.base.get(chain[0]["to_site"])
             taps = self._boost_taps(item, root, site)
-            targets = self._sideload_ports(chain, item, turns=True)
+            targets = self._sideload_ports(chain, item)
             ahead = [t for t in targets if tuple(t[1]["source"]) == tuple(root) and self._before_taps(*t)]
             moved = self._move_boost(root, item, ahead, site) if self._may_retry(key) else None
             if moved:
@@ -7715,8 +7715,6 @@ class Crew:
                                      ground=belts.ore_ground(self.w))   # round the ore patches where it can
             if not steps:
                 return None
-            if port.get("facing"):                     # it turns into the tile behind a line's first one
-                steps[-1] = ("belt", steps[-1][1], port["facing"])
             if reach and belts.route_len(steps) > belts.LINK_ROUTE_MAX:
                 self._too_long = belts.route_len(steps)  # a detour this long is a trunk's job, not a link's
                 return None
