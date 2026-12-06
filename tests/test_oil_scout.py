@@ -176,7 +176,7 @@ def _design_world(monkeypatch, pumps: bool, jacks=FIELD):
         def __init__(self, *a):
             pass
 
-        def plan(self, item, rate, spare=None):
+        def plan(self, item, rate, spare=None, supplied=()):
             return SimpleNamespace(blocked=None, cells=[SimpleNamespace(count=2)], fluids={"crude-oil": 165})
 
         def power_kw(self, plan):
@@ -241,7 +241,7 @@ def test_the_oil_floor_sits_between_the_oil_and_a_shore_in_reach_of_both():
 def test_a_workshop_whose_water_is_out_of_reach_asks_for_pumps_instead_of_standing_dry(monkeypatch):
     ws, w, base, home, made = _design_world(monkeypatch, pumps=False, jacks=[(-20.5, 60.5)])
     import brain.workshop as ws_mod
-    monkeypatch.setattr(ws_mod.Planner, "plan", lambda self, item, rate, spare=None: SimpleNamespace(
+    monkeypatch.setattr(ws_mod.Planner, "plan", lambda self, item, rate, spare=None, supplied=(): SimpleNamespace(
         blocked=None, cells=[SimpleNamespace(count=1)], fluids={"water": 1200}), raising=False)
     w.water_hints = [(400.0, 400.0)]
     with pytest.raises(BuildError, match="engine-unit"):
