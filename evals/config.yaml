@@ -134,6 +134,17 @@ suites:
     - {scenario: blue-chain, checkpoint: plastics-d1de4b}
     - {scenario: blue-chain, checkpoint: plastics-3682a2}
     - {scenario: blue-chain, checkpoint: plastics-148b5e}
+  # from-saves in two halves, one game per stage first (a night's run that has to end by a set time)
+  from-saves-a:
+    - {scenario: red-to-green, checkpoint: red-d1de4b}
+    - {scenario: green-to-plastic, checkpoint: green-d1de4b}
+    - {scenario: blue-chain, checkpoint: plastics-d1de4b}
+    - {scenario: blue-chain, checkpoint: plastics-3682a2}
+  from-saves-b:
+    - {scenario: red-to-green, checkpoint: red-3682a2}
+    - {scenario: green-to-plastic, checkpoint: green-3682a2}
+    - {scenario: green-to-plastic, checkpoint: green-148b5e}
+    - {scenario: blue-chain, checkpoint: plastics-148b5e}
   fresh:
     - {scenario: boot, seed: 315719412}
     - {scenario: boot, seed: 828074920}
