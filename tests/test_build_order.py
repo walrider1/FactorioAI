@@ -56,14 +56,17 @@ def test_an_open_era_past_the_final_one_joins_the_order():
 
 
 def test_a_step_past_the_final_era_waits_while_a_lower_science_starves(monkeypatch):
-    """Eval yellow-3 (late-f315): green and blue starved from minute 610 while the crew built yellow's blocks and
-    workshops; base-late fed its furnaces and recovered. Yellow's steps wait while a lower science starves, and go
-    up once it runs again (a science backed up behind full labs is not starving)."""
+    """Eval yellow-3 (late-f315): green and blue fell to 0-1.6 a minute from minute 610 while the crew built yellow's
+    blocks and workshops; base-late fed its furnaces and recovered. Yellow's steps wait while a pack the research
+    takes starves, and go up once it runs again; a pack the research does not take (backed up) never holds them."""
     from brain import build_order, zones
     from brain.modules import Base, Site
-    crew = SimpleNamespace(base=Base(), urgent=[])
-    green = Site("factory", {"item": "logistic-science-pack", "segment_block": "make-logistic-science-pack#0"}, (0, 0))
-    crew.base.add(green)
+    stats = {"logistic-science-pack": {"made_per_min": 1.2}, "automation-science-pack": {"made_per_min": 9.5}}
+    w = SimpleNamespace(research={"current": "mining-productivity-2"}, stats={"items": stats})
+    kn = SimpleNamespace(research_cost=lambda t: {"automation-science-pack": 1, "logistic-science-pack": 1})
+    crew = SimpleNamespace(base=Base(), urgent=[], w=w, kn=kn)
+    for item in ("automation-science-pack", "logistic-science-pack", "chemical-science-pack"):
+        crew.base.add(Site("factory", {"item": item, "segment_block": f"make-{item}#0"}, (0, 0)))
     z = type("Z", (), {"opened": {5: {}}})()
     step = {"key": "make-low-density-structure#0", "kind": "block", "item": "low-density-structure",
             "era": zones.FINAL_ERA + 1, "n": 19, "state": "next", "recipes": []}
@@ -71,9 +74,8 @@ def test_a_step_past_the_final_era_waits_while_a_lower_science_starves(monkeypat
     monkeypatch.setattr(build_order, "front", lambda z, crew: step)
     asked = []
     monkeypatch.setattr(z.__class__, "block_by_key", lambda self, k: asked.append(k), raising=False)
-    green.health = {"item_ingredient_shortage": 8, "working": 2}
     assert "waits: logistic-science-pack starves" in zones.order_check(crew, z, 100.0) and not asked
-    green.health = {"full_output": 8, "working": 2}
+    stats["logistic-science-pack"]["made_per_min"] = 14.0      # blue (0 made) is not what this research takes
     zones.order_check(crew, z, 100.0)
     assert asked == ["make-low-density-structure#0"]
 

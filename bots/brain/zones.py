@@ -116,6 +116,7 @@ PLAN_UPTO = 2             # (old worlds) the floorplan reserved land for the era
 # planned at FINAL_ERA grows the same way. Run 20261130-103306 reworked the circuits and the 8 labs at minute 325;
 # neither came back (circuits 0/min for 200 minutes).
 FINAL_ERA = 3
+STARVED_PER_MIN = 2.0     # a science the research takes, made slower than this, holds back eras past FINAL_ERA
 PLAN_LADDER = (3, 2, 1)
 SCIENCE_PACKS = frozenset(("automation-science-pack", "logistic-science-pack", "chemical-science-pack",
                            "military-science-pack", "production-science-pack", "utility-science-pack",
@@ -3249,20 +3250,21 @@ def order_check(crew, z, now: float) -> str:
 
 
 def science_starved(crew) -> str:
-    """The science packs whose slot factories mostly wait for ingredients ("" when none): what an era past the final
-    one would draw on. Eval yellow-3 (late-f315): green and blue starved from minute 610 (furnaces out of coal, as in
-    base-late) while the crew built the third circuit, robot-frame, low-density and utility blocks and the yellow
-    workshops; base-late fed the furnaces at 707 and recovered, these games never did."""
-    from .gaps import WAITING
-    out = []
-    for s in getattr(crew.base, "sites", ()):
-        item, h = (s.params or {}).get("item"), s.health or {}
-        total = sum(h.values())
-        if (item in SCIENCE_PACKS and item not in ("utility-science-pack", "space-science-pack", "military-science-pack")
-                and (s.params or {}).get("segment_block") and total
-                and sum(h.get(k, 0) for k in WAITING) >= 0.5 * total and item not in out):
-            out.append(item)
-    return ", ".join(out)
+    """The science packs the current research takes that the base makes slower than STARVED_PER_MIN (game statistics;
+    "" when none): what an era past the final one would draw on. A pack backed up behind full labs is not asked for
+    by the research, so it never counts. Eval yellow-3 (late-f315): green and blue fell to 0-1.6 a minute from minute
+    610 (furnaces out of coal, as in base-late) while the crew built yellow's blocks and workshops; base-late fed its
+    furnaces at 707 and recovered, these games never did. yellow-stream's research packs never fell below 2.8."""
+    w, kn = getattr(crew, "w", None), getattr(crew, "kn", None)
+    cur = (getattr(w, "research", None) or {}).get("current")
+    try:
+        need = set(kn.research_cost(cur)) if cur else set()
+    except Exception:  # noqa: BLE001 - a tech the catalog does not know
+        need = set()
+    stats = (getattr(w, "stats", None) or {}).get("items") or {}
+    made = {(s.params or {}).get("item") for s in getattr(crew.base, "sites", ()) if (s.params or {}).get("segment_block")}
+    return ", ".join(sorted(i for i in need & made if i != "utility-science-pack"
+                            and float((stats.get(i) or {}).get("made_per_min") or 0) < STARVED_PER_MIN))
 
 
 def order_now(crew) -> None:
