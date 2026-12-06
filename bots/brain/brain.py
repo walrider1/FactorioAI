@@ -732,6 +732,8 @@ class LLMStrategist:
         self.last_latency = 0.0
         self.fallback = fallback or ScriptedStrategist()
         self.effort: str | None = None   # reasoning effort (Claude: medium, run 20261130-150303's costs)
+        from .report_cache import CachedReport
+        self.report_cache = CachedReport()   # Claude: the report as a cached base plus its changes
 
     def plan(self, rep: dict) -> dict:
         if self.cost_usd >= self.max_cost:
@@ -741,7 +743,9 @@ class LLMStrategist:
         ms = ", ".join(f"{m['name']} ({m['points']})" for m in self.task.get("score", {}).get("milestones", []))
         system = PROMPT.format(title=self.task.get("title", ""), summary=self.task.get("summary", "").strip(),
                                milestones=ms, goals=GOAL_HELP)
-        user = json.dumps({"doctrine": self.doctrine, **rep}, separators=(",", ":"))
+        user: Any = json.dumps({"doctrine": self.doctrine, **rep}, separators=(",", ":"))
+        if getattr(self.client, "is_claude", False):
+            user = self.report_cache.content({"doctrine": self.doctrine, **rep})
         t0 = time.monotonic()
         try:
             client = self.client.with_options(timeout=self.timeout_s, max_retries=1) \

@@ -1205,6 +1205,8 @@ class Overseer:
         self.system = OVERSEE_PROMPT.format(goals=GOAL_HELP, starve=PLAN_STARVE_MIN)
         self.timeout_s = 300.0
         self.history: list[dict] = []                   # its last orders and what came of them
+        from .report_cache import CachedReport
+        self.report_cache = CachedReport()              # Claude: the report as a cached base plus its changes
 
     def next_gap_min(self, d: dict) -> float:
         try:
@@ -1219,7 +1221,8 @@ class Overseer:
             if hasattr(self.client, "with_options") else self.client
         kw: dict[str, Any] = {"reasoning_effort": self.effort} if self.effort else {}
         msgs = [{"role": "system", "content": self.system},
-                {"role": "user", "content": json.dumps(rep, separators=(",", ":"), default=str)}]
+                {"role": "user", "content": self.report_cache.content(rep) if getattr(self.client, "is_claude", False)
+                 else json.dumps(rep, separators=(",", ":"), default=str)}]
         t0 = time.monotonic()
         try:
             resp = client.chat.completions.create(model=self.model, messages=msgs,

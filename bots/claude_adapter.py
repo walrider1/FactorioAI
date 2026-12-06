@@ -74,6 +74,11 @@ class ClaudeAdapter:
             elif role == "tool":
                 out.append({"role": "user",
                             "content": f"Result of {names.get(m.get('tool_call_id'), 'tool')}: {content}"})
+            elif isinstance(m.get("content"), list) and any(isinstance(p, dict) and p.get("cache_control")
+                                                            for p in m["content"]):
+                # text parts with their own cache breakpoints (brain/report_cache.py): passed on as they are
+                out.append({"role": "user", "content": [
+                    {k: v for k, v in p.items() if k in ("type", "text", "cache_control")} for p in m["content"]]})
             elif content:
                 out.append({"role": "user", "content": content})
         if not out or out[0]["role"] != "user":
@@ -131,7 +136,9 @@ class ClaudeAdapter:
         read = int(getattr(u, "cache_read_input_tokens", 0) or 0)
         wrote = int(getattr(u, "cache_creation_input_tokens", 0) or 0)
         _log_usage(model, system, int(u.input_tokens or 0), read, wrote, int(u.output_tokens or 0), effort)
-        usage = SimpleNamespace(prompt_tokens=int(u.input_tokens or 0) + read + wrote,
+        # cache writes cost 1.25x input (5-minute) or 2x (1-hour, CACHE_TTL): the callers price prompt_tokens at
+        # the input rate, so a written token counts twice here (the 1-hour ttl every breakpoint uses)
+        usage = SimpleNamespace(prompt_tokens=int(u.input_tokens or 0) + read + 2 * wrote,
                                 completion_tokens=int(u.output_tokens or 0),
                                 prompt_tokens_details=SimpleNamespace(cached_tokens=read))
         msg = SimpleNamespace(content=text or None, tool_calls=calls or None)

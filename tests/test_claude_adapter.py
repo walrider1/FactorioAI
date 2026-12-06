@@ -102,3 +102,16 @@ def test_every_call_is_logged_with_its_tokens(_usage_log):
     row = _json.loads(_usage_log.read_text().splitlines()[-1])
     assert row["model"] == "claude-sonnet-5-5" and row["who"].startswith("You plan the build")
     assert (row["in_fresh"], row["in_cache_read"], row["out"], row["effort"]) == (100, 900, 50, "medium")
+
+def test_report_parts_keep_their_cache_breakpoints_and_writes_are_priced():
+    from brain.report_cache import CachedReport
+    seen = {}
+    resp = _resp([SimpleNamespace(type="text", text="{}")])
+    resp.usage.cache_creation_input_tokens = 300
+    cache = CachedReport()
+    parts = cache.content({"sites": [{"id": 1, "health": {"working": 3}}], "minute": 10}, now=0)
+    r = ClaudeAdapter(_client(resp, seen)).chat.completions.create(
+        model="claude-opus-5-5", messages=[{"role": "system", "content": "s"}, {"role": "user", "content": parts}])
+    sent = seen["messages"][0]["content"]
+    assert isinstance(sent, list) and sent[0]["cache_control"] == {"type": "ephemeral", "ttl": "1h"}
+    assert r.usage.prompt_tokens == 100 + 900 + 2 * 300          # a 1-hour cache write costs 2x input
