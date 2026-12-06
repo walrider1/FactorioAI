@@ -8,6 +8,21 @@ One entry per change that was measured, newest first. Each entry gives:
 
 Keep entries short; the numbers are in results.jsonl.
 
+## 2026-12-06 (midday): merged next-fixes passes `late`; main moves; electric swap for coal-starved columns (`elec-1`)
+
+- **Gate for main (label `nf-late`, d231603, profile rules):** `compare base-late nf-late`: 1/4 -> 2/4, better
+  (blue-f828 t 30.3, blue-f315 t 30.5 pass). In base-late two games had red/green/blue dead for 22-25 min; in
+  nf-late no game had red, green or blue dead (only purple). Main fast-forwards to this code.
+- **Electric swap when coal is short or can't reach a column (branch `elec`, de06dac, +46/-6 lines; user's idea):**
+  a coal-fed site counts as coal-starved when 30% or more of its furnaces are out of fuel, or when its coal port is
+  unfed and the link to it fails. Such sites are swapped first, without waiting for the next science's blocks or a
+  spare-circuits margin (blue must already be automated). When the base burns more coal than it mines, the first
+  candidate is swapped too. Before this, the "next science is being built" gate blocked every swap in late games.
+- **Result:** `compare nf-late elec-1`: 2/4 vs 2/4, same pass rate, no worse (late-f828 t 33.2 vs 40.9, one game
+  only). **The new trigger never fired**: in all four games at most 2 furnaces were out of fuel and coal mined kept up
+  with coal burned. So this suite doesn't test it. Merged into next-fixes (no worse, unit tests cover the triggers),
+  but not into main, until a checkpoint with a real coal shortage exercises it.
+
 ## 2026-12-06 (morning): the night's merges into next-fixes: solar and far fields in, yellow out
 
 Baselines from b7963ca (label `base-late`, profile rules): suite `late` 1/4 (blue-f828 passes), suite `yellow` 0/2.
