@@ -62,5 +62,10 @@ def test_a_better_building_in_the_old_ones_place_is_no_teardown():
         return {"kind": "goal_end", "ok": True, "goal": goal, "result": result, "minute": 5}
     swap = "replace {'site': 3, 'force': True, 'with': {'do': 'build', 'module': 'electric_mine', 'resource': 'iron-ore'}}"
     assert sc.upgrade(end(swap, "built electric_mine as site 9; removed site 3 (burner_mine): 8 buildings back"))
-    assert not sc.upgrade(end(swap, "built electric_mine as site 9; removed site 3 (electric_mine): 8 buildings back"))
-    assert not sc.upgrade(end("remove {'site': 7, 'force': True}", "removed site 7 (burner_mine): 8 buildings back"))
+    assert sc.upgrade(end(swap, "built electric_mine as site 9; removed site 3 (electric_mine): 8 buildings back"))
+    assert sc.upgrade(end("remove {'site': 7, 'force': True}", "removed site 7 (burner_mine): 8 buildings back"))
+    dry = "remove {'site': 10, 'force': True, 'reflex': 'rules: site 10 (electric_mine coal): 2 drill(s) on mined-out ground'}"
+    assert sc.upgrade(end(dry, "removed site 10 (electric_mine): 8 buildings back"))
+    assert not sc.upgrade(end("remove {'site': 10, 'force': True}", "removed site 10 (electric_mine): 8 buildings back"))
+    rework = "replace {'site': 31, 'clear_first': True, 'override': True, 'with': {'do': 'build', 'module': 'factory'}}"
+    assert not sc.upgrade(end(rework, "removed site 31 (factory): 73 buildings back"))
