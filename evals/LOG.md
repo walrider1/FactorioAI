@@ -8,6 +8,21 @@ One entry per change that was measured, newest first. Each entry gives:
 
 Keep entries short; the numbers are in results.jsonl.
 
+## 2026-12-06: until now, every eval game ran the stream checkout's code (fixed in 34639a5)
+
+Found by the yellow agent. The worktrees share freeplay's .venv, whose editable install points `arena.exe` at
+`freeplay\`. The game process imported arena (and through it bots/) from there, whatever checkout started the eval and
+whatever commit its row names. The fix gives the game process PYTHONPATH=<this checkout>. What each row really ran
+(freeplay's reflog):
+- 12-03 07:16 to 12-04 13:58: `main` (eb3a187's code). The rows `steady-bus*`, `steady-final`, `final-oil*` and
+  `final-coal*` measured the old code, not the steady bus. Their numbers say nothing about it, and `steady-final`'s
+  "worse somewhere" against `baseline-1201` compared old code with old code. Results from saves of steady-bus worlds
+  ran old code on new worlds.
+- 12-04 13:58 to 21:03: the stream branch at that moment (fast-forwarded from next-fixes): `purple-1` to `purple-7`
+  are close to their commits.
+- `stream-1204`, `stream-1204-rescored` and `base-late`: freeplay at 9e6fc94, the same bot code as their commits. Valid.
+The live stream itself always ran its own checkout, so the 12-04 fresh-world blue is real.
+
 ## 2026-12-06: AI cost: the ledger, and reports as a cached base plus changes (no eval: the deciders are off in `rules`)
 
 **Ledger (3bd49e7).** On 12-04 it said $9.71 against $14.30 in the usage log. The prices match the pricing page. The
