@@ -8,6 +8,30 @@ One entry per change that was measured, newest first. Each entry gives:
 
 Keep entries short; the numbers are in results.jsonl.
 
+## 2026-12-06 (morning): the night's merges into next-fixes: solar and far fields in, yellow out
+
+Baselines from b7963ca (label `base-late`, profile rules): suite `late` 1/4 (blue-f828 passes), suite `yellow` 0/2.
+Three agents worked on their own branches; each one's evals ran its own code (34639a5 or the same fix).
+- **Solar (merged, 5d3bdfe):** `compare base-late solar-4`: 1/4 -> 2/4, better. A field was built only where coal
+  ran short; no accumulators in any game. Panels without accumulators add no firm capacity (review fix: the first
+  version counted day-average panels as capacity, which would brown out every night). Details in the entry below.
+- **Far fields (merged as far-3, 9feba55):** `compare base-late far-3`: 1/4 -> 2/4, better. 7a27e55 (turn-in joins on
+  the ordinary link path) was merged, then reverted: far-4 did worse than far-3 on late-f828 twice (t 48.1 and
+  60.8 against 44.1).
+- **Yellow (not merged, branch `yellow`):** yellow-stream improved (dead red/green/blue 86 -> 12 min), late-f315
+  got worse (dead green/blue 56/52 -> 106/127). Cause per the agent: when era 4 opens, the segment-5 bus takeover
+  re-lays the bus and the plastic line ends up only partly laid, so advanced circuits and blue stop. Yellow is
+  still 0 everywhere; the electric-engine workshop also needs lubricant (crude and water on one floor).
+- **Ladder on the merge (`from-saves-a`, one game per stage, label `nf-0606c`, b614a5b):** 0/4, as stream-1204.
+  Per game the dead minutes match stream-1204 within 3-9 minutes (red-d1de4b 112.5/87.2 vs 109.7/95.9,
+  green-d1de4b 210/201 vs 209/200, plastics-d1de4b 201/186 vs 200/185, plastics-3682a2 green 222 vs 226).
+  `compare stream-1204 nf-0606c` says "worse somewhere": it sets 4 games against 8 on other checkpoints (the
+  aggregate dead minutes). Game by game: no worse. `nf-0606` and `nf-0606b` were stopped (void). `from-saves-b`
+  is not run yet.
+- Not run: the `late` suite on the merge of both (each was measured alone), and the fresh suite.
+
+Decision: next-fixes carries solar + far-3. main stays at b7963ca until the merged code has run the `late` suite.
+
 ## 2026-12-06: until now, every eval game ran the stream checkout's code (fixed in 34639a5)
 
 Found by the yellow agent. The worktrees share freeplay's .venv, whose editable install points `arena.exe` at
@@ -136,9 +160,22 @@ plate a minute.
   purple a minute at the end).
 
 `compare base-late far-3` (with base-late's rows added for the call): blue-holds 1/4 -> 2/4, **better; B is no worse**.
-far-4 (late-f757 and late-f828 at 7a27e55) is running.
-**Decision:** keep; the user reviews the branch. Before it is pushed, the `ladder` suite still has to run, as a
-logistics change needs.
+**far-4 (7a27e55)**, only on the two games that failed in both earlier rounds:
+- late-f757: fail. No target, but **nothing dead** (base-late: purple 17.9, far-3: purple 28.3). End r/g/b
+  4.5/2.6/2.7 (base 3.8/1.3/1.1); copper 88 (base 59, far-3 69). The turn-in join was laid: column 62's line
+  into column 21's, 68 belts, last belt south at [101, 64].
+- late-f828: fail. t 48.1 (far-3 44.1, base 40.3). Dead green 14.6 + purple 39.9 (far-3: purple 16.7; base: r/g/b
+  21.6 + purple 77.2). End 8.5/4.8/7.4; iron 543, copper 319. The change acted here as well: an iron boost turning in
+  at minute 446.6, which cut the bus head's iron shortfall from 198 to 65 a minute. From there the build order went
+  another way (a second iron outpost, 37 min, where far-3 built power and the purple factory). With one game a round
+  this cannot be told apart from noise.
+
+`compare far-3 far-4` and `compare base-late far-4` both say WORSE (0/2 against 2/4 and 1/4). That compares only the
+two games that failed before against whole suites, and the flag is late-f828's purple dead 39.9. Two more far-4 games
+(late-f828 again, and blue-f315) were started at 08:29: eval ids 20261206-082906-d0ab2e and 20261206-082926-2f1aa6.
+**Decision:** keep 3484882, 3a42554 and bb90bef (far-3: better, no worse). 7a27e55 waits for those two games: if
+late-f828 again does worse than far-3, revert 7a27e55. Before anything is pushed, the `ladder` suite still has to run,
+as a logistics change needs.
 
 ## 2026-12-05: evals on the stream code (label `stream-1204`, commit a81dc00, profile rules)
 
