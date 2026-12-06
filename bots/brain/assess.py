@@ -693,7 +693,7 @@ def power_headroom_alerts(crew) -> list[dict]:
              "what": f"power: {ps['capacity_kw']} kW against {max(ps['demand_kw'], ps.get('expected_kw', 0))} kW drawn"
                      + (f" and {float(ps.get('booked_kw')):.0f} kW booked" if ps.get("booked_kw") else "")
                      + f": under {int(round((POWER_HEADROOM - 1) * 100))}% headroom, {what(fix)} now"
-                     + (f" ({why})" if why else " (solar-energy is researched)" if fix["module"] != "steam_power"
+                     + (f" ({why})" if why else " (its accumulators carry the night)" if fix["module"] != "steam_power"
                         else " (the nearest station grows on its own pump first, another station only when none can)"),
              "fix": fix}]
 

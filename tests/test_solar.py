@@ -59,12 +59,15 @@ def test_the_field_goes_on_free_ground_off_ore_and_lists_its_poles():
     assert solar.SolarField().kit(w, base, {"panels": 12})[solar.PANEL] == 12
 
 
-def test_solar_kw_counts_panels_on_the_grid_only():
+def test_only_panels_the_accumulators_carry_count_as_capacity_and_only_on_the_grid():
     base = Base()
     base.add(Site(solar.NAME, {"panels": 20, "accumulators": 17}, (0, 0), powered=True))
     base.add(Site(solar.NAME, {"panels": 10}, (50, 0), powered=False))
+    assert solar.solar_kw(base) == {"solar_kw": 840, "solar_day_kw": 0, "solar_peak_kw": 1200, "solar_panels": 20,
+                                    "accumulators": 17}
+    base.add(Site(solar.NAME, {"panels": 10}, (90, 0), powered=True))      # no accumulators: day power only
     got = solar.solar_kw(base)
-    assert got == {"solar_kw": 840, "solar_peak_kw": 1200, "solar_panels": 20, "accumulators": 17}
+    assert got["solar_kw"] == 850 and got["solar_day_kw"] == 410        # 17 accumulators carry 20.2 panels
 
 
 def _crew(researched=(), coal=(100.0, 90.0), failed=None, cap=9000, demand=8000):
@@ -82,20 +85,27 @@ def _crew(researched=(), coal=(100.0, 90.0), failed=None, cap=9000, demand=8000)
     return crew
 
 
-def test_steam_stays_the_default_and_solar_takes_over_when_steam_cannot_grow():
+def test_steam_stays_the_default_and_panels_alone_only_when_steam_cannot_grow():
     green = ("logistic-science-pack",)
     assert solar.power_fix(_crew())["module"] == "steam_power"
+    assert solar.power_fix(_crew((solar.SOLAR_TECH,)))["module"] == "steam_power"     # no accumulators to be had
     assert solar.power_fix(_crew(coal=(90.0, 100.0)))["module"] == "steam_power"      # no green science yet
     fix = solar.power_fix(_crew(green, coal=(90.0, 100.0)), 1000)                       # coal short
     assert fix == {"do": "build", "module": solar.NAME, "panels": 24, "accumulators": 0}
     assert solar.power_fix(_crew(green, failed=(80.0, "no shore")))["module"] == solar.NAME
     assert solar.power_fix(_crew(green, failed=(10.0, "no shore")))["module"] == "steam_power"   # long ago
-    assert solar.power_fix(_crew((solar.SOLAR_TECH,)))["panels"] == solar.MIN_PANELS
 
 
-def test_accumulators_only_once_researched_and_batteries_can_be_had():
+def test_panels_without_accumulators_stay_under_half_the_steam_capacity():
+    crew = _crew(("logistic-science-pack",), coal=(90.0, 100.0), cap=3000)
+    assert solar.power_fix(crew, 3000)["panels"] == 35                     # 1.5 MW of day power at most
+    crew.power_status = lambda: {"capacity_kw": 3000, "demand_kw": 2900, "solar_day_kw": 1260}
+    assert solar.power_fix(crew, 1000)["module"] == "steam_power"          # under 10 more panels fit
+
+
+def test_with_accumulators_to_hand_the_field_is_the_fix_and_carries_the_night():
     crew = _crew((solar.SOLAR_TECH, solar.ACC_TECH))
-    assert solar.power_fix(crew, 840)["accumulators"] == 0
+    assert solar.power_fix(crew, 840)["module"] == "steam_power"           # no batteries yet
     crew.can_obtain = lambda item, n=1: True
     assert solar.power_fix(crew, 840) == {"do": "build", "module": solar.NAME, "panels": 20, "accumulators": 17}
 

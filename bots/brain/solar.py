@@ -1,9 +1,10 @@
 """Solar power: a field of solar panels (and accumulators once they can be had) on free land, wired to the grid.
 
-Steam is the default; a solar field is the fix when steam cannot grow (a steam station failed lately: no shore,
-no room, no path) or coal is short, and whenever solar-energy is researched (power_fix). A panel gives 60 kW at
-noon and 42 kW over a whole day; ACC_PER_PANEL accumulators per panel carry the night. Without accumulators the
-panels cover the day and steam burns less coal; at night steam carries the base alone.
+Steam is the default; a solar field is the fix once accumulators can be had (solar-energy and
+electric-energy-accumulators researched, batteries to hand), or when steam cannot grow (a steam station failed
+lately: no shore, no room, no path; or coal is short), see power_fix. A panel gives 60 kW at noon and 42 kW over a
+whole day; ACC_PER_PANEL accumulators per panel carry the night. Only panels that accumulators back count as
+capacity (solar_kw); the rest (solar_day_kw) cover the day and save coal, while at night steam carries the base.
 
 The field is a grid of 3 x 3 cells, two cells either side of a column of small poles (one pole per row of cells):
 every panel and accumulator touches a pole's 5 x 5 supply area, and the poles are 7 tiles apart across and 3 down,
@@ -28,6 +29,7 @@ SOLAR_TECH, ACC_TECH = "solar-energy", "electric-energy-accumulators"
 MIN_PANELS, MAX_PANELS = 10, 40   # one field: 420 kW to 1.7 MW on average
 CELL, COLS = 3, 7             # a cell is 3 x 3; a pole column with a cell either side is 7 wide
 STEAM_FAIL_MIN = 60.0         # a steam station that failed this recently: steam cannot grow for now
+DAY_SHARE = 0.5               # panels with no accumulators behind them: at most this share of the steam capacity
 AHEAD_CELLS = 4               # spine cells ahead of its end kept free for its growth
 WINDOW = 40                   # tiles each side of a candidate place searched for room
 
@@ -182,12 +184,15 @@ class SolarField(Module):
 
 # ------------------------------------------------------------------ what the power rules and reports use
 def solar_kw(base) -> dict:
-    """Panels and accumulators of the fields on the grid, and their power over a day."""
+    """Panels and accumulators of the fields on the grid. solar_kw: the firm part, panels the accumulators carry
+    through the night, at their day's average; solar_day_kw: the other panels' average, day power only (no
+    capacity: at night steam carries the base alone)."""
     sites = [s for s in base.of(NAME) if s.powered is not False]
     n = sum(int(s.params.get("panels") or 0) for s in sites)
     a = sum(int(s.params.get("accumulators") or 0) for s in sites)
-    return {"solar_kw": round(PANEL_KW * n), "solar_peak_kw": round(PANEL_PEAK_KW * n), "solar_panels": n,
-            "accumulators": a}
+    firm = min(n, a / ACC_PER_PANEL)
+    return {"solar_kw": round(PANEL_KW * firm), "solar_day_kw": round(PANEL_KW * (n - firm)),
+            "solar_peak_kw": round(PANEL_PEAK_KW * n), "solar_panels": n, "accumulators": a}
 
 
 def steam_stuck(crew) -> str:
@@ -209,19 +214,30 @@ def steam_stuck(crew) -> str:
 
 
 def power_fix(crew, short_kw: float = 0.0) -> dict:
-    """The build that adds power: a solar field once solar-energy is researched, or when steam cannot grow and
-    green science is in (the build researches solar-energy first); a steam station otherwise."""
+    """The build that adds power: a solar field with its accumulators once they can be had; panels alone when steam
+    cannot grow (the build researches solar-energy first, once green science is in), while the panels with no
+    accumulators stay under DAY_SHARE of the steam capacity (they carry nothing at night); a steam station
+    otherwise."""
     steam = {"do": "build", "module": "steam_power", "engines": 2}
     kn = getattr(crew, "kn", None)
     done = set(getattr(kn, "researched", None) or ())
-    if SOLAR_TECH not in done and ("logistic-science-pack" not in done or not steam_stuck(crew)):
-        return steam
     n = max(MIN_PANELS, min(MAX_PANELS, math.ceil(max(0.0, float(short_kw)) / PANEL_KW)))
-    a = round(n * ACC_PER_PANEL) if ACC_TECH in done else 0
+    a = round(n * ACC_PER_PANEL)
     can = getattr(crew, "can_obtain", None)
-    if a and not (callable(can) and can(ACC, a)):
-        a = 0                                     # batteries come from a chemical plant: none to be had yet
-    return {"do": "build", "module": NAME, "panels": n, "accumulators": a}
+    if {SOLAR_TECH, ACC_TECH} <= done and callable(can) and can(ACC, a):
+        return {"do": "build", "module": NAME, "panels": n, "accumulators": a}
+    if (SOLAR_TECH not in done and "logistic-science-pack" not in done) or not steam_stuck(crew):
+        return steam                              # batteries come from a chemical plant: none to be had yet
+    try:
+        ps = crew.power_status()
+        day, steam_kw = ps.get("solar_day_kw", 0), ps["capacity_kw"] - ps.get("solar_kw", 0)
+    except Exception:  # noqa: BLE001 - stub crews: no panels yet
+        day, steam_kw = 0, 0
+    if steam_kw:
+        n = min(n, int((DAY_SHARE * steam_kw - day) // PANEL_KW))
+    if n < MIN_PANELS:
+        return steam                              # day power enough: more panels would not carry the night
+    return {"do": "build", "module": NAME, "panels": n, "accumulators": 0}
 
 
 def what(fix: dict) -> str:
