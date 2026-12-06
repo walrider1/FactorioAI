@@ -7,21 +7,21 @@ Every minute is a game minute from the eval's start. "pass" = passes / evals.
 
 | batch (label @ commit) | date | boot | red-to-green | green-to-plastic | blue-chain | full |
 |---|---|---|---|---|---|---|
+| nf-0606c @ b614a5b | 2026-12-06 |  | 0/1, dead 112.5 | 0/1, dead 210 | 0/2, dead 222.4 |  |
+| nf-0606b @ 0f89f38 | 2026-12-06 |  | 0/2 |  |  |  |
+| far-4 @ eeb15df | 2026-12-06 |  |  |  |  |  |
+| nf-0606 @ 45d3edb | 2026-12-06 |  | 0/2 | 0/2 |  |  |
+| yellow-4 @ 5ae413a | 2026-12-06 |  |  |  |  |  |
+| yellow-4 @ a9f9a6d | 2026-12-06 |  |  |  |  |  |
+| far-4 @ 7a27e55 | 2026-12-06 |  |  |  |  |  |
 | solar-4 @ 5d3bdfe | 2026-12-06 |  |  |  |  |  |
+| yellow-3 @ 77f43c3 | 2026-12-06 |  |  |  |  |  |
 | far-3 @ 9feba55 | 2026-12-06 |  |  |  |  |  |
 | solar-3 @ a9a4fa9 | 2026-12-06 |  |  |  |  |  |
 | solar-2 @ 89ea2d9 | 2026-12-06 |  |  |  |  |  |
+| yellow-2 @ 0104dd9 | 2026-12-06 |  |  |  |  |  |
+| yellow-1 @ 760235b | 2026-12-06 |  |  |  |  |  |
 | far-2 @ 3a42554 | 2026-12-06 |  |  |  |  |  |
-| solar-2 @ 0bf1771 | 2026-12-06 |  |  |  |  |  |
-| far-1 @ 3484882 | 2026-12-06 |  |  |  |  |  |
-| solar-1 @ 53c72c3 | 2026-12-06 |  |  |  |  |  |
-| base-late @ b7963ca | 2026-12-06 |  |  |  |  |  |
-| stream-1204 @ a81dc00 | 2026-12-05 | 0/2, dead 53.2 | 0/2, dead 109.7 | 0/3, dead 209.2 | 0/3, dead 225.6 | 0/3, 6480 pts, dead 49.5 |
-| purple-7 @ 4ec7102 | 2026-12-04 |  |  |  | 0/1, dead 138.8 |  |
-| purple-6 @ 59ec042 | 2026-12-04 |  |  |  | 0/1, dead 181.5 |  |
-| purple-5 @ 8de8928 | 2026-12-04 |  |  |  | 0/1, dead 38.4 |  |
-| purple-3 @ 41fce00 | 2026-12-04 |  |  |  | 0/1 |  |
-| purple-2 @ 0948380 | 2026-12-04 |  |  |  | 0/2 |  |
 
 ## Profile: full
 
@@ -42,28 +42,28 @@ Every minute is a game minute from the eval's start. "pass" = passes / evals.
 
 | started | scenario | where | profile | batch | status | pass | to target | end rates /min | dead min | failed-goal min | $ |
 |---|---|---|---|---|---|---|---|---|---|---|---|
+| 2026-12-06T08:36 | blue-chain | plastics-3682a2 | rules | nf-0606c @ b614a5b | done | no |  | red 18.3, green 0, plastic-bar 0 | green 222.4 | 51.4 | 0.0 |
+| 2026-12-06T08:36 | blue-chain | plastics-d1de4b | rules | nf-0606c @ b614a5b | done | no |  | red 0, green 0 | red 200.7, green 185.7 | 61.2 | 0.0 |
+| 2026-12-06T08:36 | green-to-plastic | green-d1de4b | rules | nf-0606c @ b614a5b | done | no |  | red 0, green 0 | red 210, green 201 | 14.9 | 0.0 |
+| 2026-12-06T08:35 | red-to-green | red-d1de4b | rules | nf-0606c @ b614a5b | done | no | 36.1 | red 0, green 0 | red 112.5, green 87.2 | 13.2 | 0.0 |
+| 2026-12-06T08:34 | red-to-green | red-3682a2 | rules | nf-0606b @ 0f89f38 | stopped | no |  | red 12 |  | 0.0 | 0.0 |
+| 2026-12-06T08:34 | red-to-green | red-d1de4b | rules | nf-0606b @ 0f89f38 | stopped | no |  | red 19.7 |  | 0 | 0.0 |
+| 2026-12-06T08:29 | blue-holds | blue-f315 | rules | far-4 @ eeb15df | done | yes | 30.5 | red 32.5, green 15.7, blue 14.3, plastic-bar 42.5 |  | 3.6 | 0.0 |
+| 2026-12-06T08:29 | blue-holds | late-f828 | rules | far-4 @ eeb15df | done | no | 60.8 | red 13.6, green 10.6, blue 9.1, purple 1.6, plastic-bar 73.2 | purple 24.5 | 18.5 | 0.0 |
+| 2026-12-06T08:21 | green-to-plastic | green-3682a2 | rules | nf-0606 @ 45d3edb | stopped | no |  | red 36.1, green 21.5 |  | 0.0 | 0.0 |
+| 2026-12-06T08:20 | green-to-plastic | green-d1de4b | rules | nf-0606 @ 45d3edb | stopped | no |  | red 23.3, green 22.9 |  | 0.0 | 0.0 |
+| 2026-12-06T08:20 | red-to-green | red-3682a2 | rules | nf-0606 @ 45d3edb | stopped | no |  | red 11 |  | 0.0 | 0.0 |
+| 2026-12-06T08:20 | red-to-green | red-d1de4b | rules | nf-0606 @ 45d3edb | stopped | no |  | red 18.2, green 0.5 |  | 0.0 | 0.0 |
+| 2026-12-06T08:07 | purple-yellow | late-f315 | rules | yellow-4 @ 5ae413a | done | no |  | red 5.9, green 0.3, blue 1.3, purple 2.8, plastic-bar 48.1 | red 16.1, green 105.5, blue 126.5 | 62.9 | 0.0 |
+| 2026-12-06T08:07 | purple-yellow | yellow-stream | rules | yellow-4 @ 5ae413a | done | no |  | red 4.7, green 15, blue 5.1, purple 0, plastic-bar 32.1 | red 11.7, green 11.7, blue 11.7, purple 124.3 | 75.8 | 0.0 |
+| 2026-12-06T08:02 | purple-yellow | late-f315 | rules | yellow-4 @ a9f9a6d | stopped | no |  | red 23.7, green 15.7, blue 15.4, purple 2.8, plastic-bar 177.6 |  | 0 | 0.0 |
+| 2026-12-06T08:01 | purple-yellow | yellow-stream | rules | yellow-4 @ a9f9a6d | stopped | no |  | red 15, green 2.1, blue 29.9, purple 1.8, plastic-bar 100.8 |  | 2.2 | 0.0 |
+| 2026-12-06T06:55 | blue-holds | late-f828 | rules | far-4 @ 7a27e55 | done | no | 48.1 | red 8.5, green 4.8, blue 7.4, purple 1, plastic-bar 70.6 | green 14.6, purple 39.9 | 3.0 | 0.0 |
+| 2026-12-06T06:52 | blue-holds | late-f757 | rules | far-4 @ 7a27e55 | done | no |  | red 4.5, green 2.6, blue 2.7, purple 0, plastic-bar 32 |  | 26.7 | 0.0 |
 | 2026-12-06T06:38 | blue-holds | blue-f315 | rules | solar-4 @ 5d3bdfe | done | yes | 30.6 | red 18.4, green 15.9, blue 21.3, plastic-bar 72 |  | 25.5 | 0.0 |
 | 2026-12-06T06:36 | blue-holds | blue-f828 | rules | solar-4 @ 5d3bdfe | done | yes | 31.2 | red 4.1, green 4.3, blue 4.1, purple 0.3, plastic-bar 22.3 |  | 25.5 | 0.0 |
+| 2026-12-06T05:48 | purple-yellow | late-f315 | rules | yellow-3 @ 77f43c3 | done | no |  | red 6.1, green 0, blue 0, purple 2.1, plastic-bar 7.1 | red 16, green 95.8, blue 102.7 | 53.2 | 0.0 |
+| 2026-12-06T05:48 | purple-yellow | yellow-stream | rules | yellow-3 @ 77f43c3 | done | no |  | red 5.1, green 14, blue 5.5, purple 0, plastic-bar 37.5 | red 11.7, green 11.7, blue 11.7, purple 133.1 | 83.1 | 0.0 |
 | 2026-12-06T05:21 | blue-holds | blue-f315 | rules | far-3 @ 9feba55 | done | yes | 30.5 | red 19.1, green 15.1, blue 10.1, plastic-bar 30.4 |  | 3.1 | 0.0 |
 | 2026-12-06T05:20 | blue-holds | blue-f828 | rules | far-3 @ 9feba55 | done | yes | 33.9 | red 11.5, green 10.8, blue 15.7, purple 1.6, plastic-bar 90 |  | 6.0 | 0.0 |
 | 2026-12-06T05:05 | blue-holds | late-f757 | rules | solar-4 @ 5d3bdfe | done | no |  | red 3.3, green 5.7, blue 5.7, plastic-bar 17.5 |  | 4.3 | 0.0 |
-| 2026-12-06T05:04 | blue-holds | late-f828 | rules | solar-4 @ 5d3bdfe | done | no | 40.1 | red 18.4, green 15.7, blue 21.7, purple 0.8, plastic-bar 113.3 | purple 62.8 | 54.9 | 0.0 |
-| 2026-12-06T05:00 | blue-holds | late-f757 | rules | solar-3 @ a9a4fa9 | stopped | no |  | red 3.4, green 3.4, blue 0.8, plastic-bar 11 |  | 0 | 0.0 |
-| 2026-12-06T05:00 | blue-holds | late-f828 | rules | solar-3 @ a9a4fa9 | stopped | no |  | red 3.3, green 3.6, blue 4, plastic-bar 21.1 |  | 0.4 | 0.0 |
-| 2026-12-06T04:54 | blue-holds | blue-f315 | rules | solar-2 @ 89ea2d9 | stopped | no |  | red 10.4, green 5.4, blue 10.3, plastic-bar 105.2 |  | 0 | 0.0 |
-| 2026-12-06T04:54 | blue-holds | blue-f828 | rules | solar-2 @ 89ea2d9 | stopped | no |  | red 10, green 10.1, blue 10.3, plastic-bar 30.2 |  | 0 | 0.0 |
-| 2026-12-06T03:47 | blue-holds | late-f757 | rules | far-3 @ 9feba55 | done | no |  | red 4.2, green 1.5, blue 1.6, purple 0.1, plastic-bar 19.6 | purple 28.3 | 6.8 | 0.0 |
-| 2026-12-06T03:47 | blue-holds | late-f828 | rules | far-3 @ 9feba55 | done | no | 44.1 | red 12.6, green 9.8, blue 23.6, purple 4, plastic-bar 110.3 | purple 16.7 | 14.3 | 0.0 |
-| 2026-12-06T03:22 | blue-holds | late-f757 | rules | far-2 @ 3a42554 | stopped | no |  | red 5.2, green 1.9, blue 1.5, plastic-bar 14.9 |  | 0 | 0.0 |
-| 2026-12-06T03:22 | blue-holds | late-f828 | rules | far-2 @ 3a42554 | stopped | no | 36.4 | red 5.2, green 5.1, blue 5.3, plastic-bar 24 |  | 0.4 | 0.0 |
-| 2026-12-06T03:20 | blue-holds | late-f757 | rules | solar-2 @ 0bf1771 | done | no |  | red 3.8, green 2.3, blue 1.7, purple 0.2, plastic-bar 21.7 |  | 0.9 | 0.0 |
-| 2026-12-06T03:19 | blue-holds | late-f828 | rules | solar-2 @ 0bf1771 | done | no | 40.9 | red 3.6, green 2.6, blue 5.5, purple 1.3, plastic-bar 24.6 | red 45.3, green 49.5, blue 34.6, purple 20.2 | 27.5 | 0.0 |
-| 2026-12-06T03:09 | blue-holds | late-f757 | rules | far-1 @ 3484882 | stopped | no |  | red 3.7, green 3, blue 0.9, plastic-bar 11.5 |  | 0 | 0.0 |
-| 2026-12-06T03:09 | blue-holds | late-f828 | rules | far-1 @ 3484882 | stopped | no |  | red 4.4, green 4.5, blue 4.6, plastic-bar 20.7 |  | 0.4 | 0.0 |
-| 2026-12-06T03:04 | blue-holds | late-f757 | rules | solar-1 @ 53c72c3 | stopped | no |  | red 4, green 2.6, blue 1, plastic-bar 11.9 |  | 0 | 0.0 |
-| 2026-12-06T03:03 | blue-holds | late-f828 | rules | solar-1 @ 53c72c3 | stopped | no |  | red 4.5, green 4.5, blue 4.6, plastic-bar 21.2 |  | 0.4 | 0.0 |
-| 2026-12-06T02:48 | blue-holds | blue-f315 | rules | base-late @ b7963ca | done | no | 30.0 | red 21, green 13, blue 12.2, purple 4, plastic-bar 23 | red 24.6, green 24.6, blue 24.6 | 25.2 | 0.0 |
-| 2026-12-06T02:48 | blue-holds | blue-f828 | rules | base-late @ b7963ca | done | yes | 33.4 | red 4.8, green 5.1, blue 4.1, plastic-bar 30.5 |  | 50.8 | 0.0 |
-| 2026-12-06T02:47 | purple-yellow | late-f315 | rules | base-late @ b7963ca | done | no |  | red 14.6, green 11.2, blue 3.3, purple 1.1, plastic-bar 15.7 | red 26.2, green 56, blue 52.2, purple 83.2 | 81.4 | 0.0 |
-| 2026-12-06T02:47 | blue-holds | late-f757 | rules | base-late @ b7963ca | done | no |  | red 3.8, green 1.3, blue 1.1, purple 2.5, plastic-bar 13.7 | purple 17.9 | 13.1 | 0.0 |
-| 2026-12-06T02:47 | blue-holds | late-f828 | rules | base-late @ b7963ca | done | no | 40.3 | red 13.8, green 10.7, blue 6.8, purple 0.3, plastic-bar 63.2 | red 21.6, green 21.6, blue 21.6, purple 77.2 | 48.1 | 0.0 |
