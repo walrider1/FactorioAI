@@ -655,11 +655,14 @@ def electric_swap_alerts(crew) -> list[dict]:
         if short > 0 and base_short > 0:
             return []                                 # short already: the headroom alert asks for that station
         if short > 0:
+            from .solar import power_fix
+            fix = power_fix(crew, short)
             return [{"level": "urgent", "key": f"swap-power-electric-{cap}",
                      "what": f"site {s.id} ({s.kind} {s.params.get('resource')}) is next for electric furnaces: "
                              f"{g['power_kw']} kW more would leave the network {short:.0f} kW short of its "
-                             f"{int(round((POWER_HEADROOM - 1) * 100))}% headroom: a steam station first",
-                     "fix": {"do": "build", "module": "steam_power", "engines": 2}}]
+                             f"{int(round((POWER_HEADROOM - 1) * 100))}% headroom: "
+                             + ("a solar field" if fix["module"] != "steam_power" else "a steam station") + " first",
+                     "fix": fix}]
         tries, _ = swap_tries(crew, s.id)
         return [{"level": "urgent", "key": f"swap-electric-{s.id}-{tries}",
                  "what": f"site {s.id} ({s.kind} {s.params.get('resource')}, {n} coal-fed furnaces): rebuilt with "
@@ -672,9 +675,8 @@ def electric_swap_alerts(crew) -> list[dict]:
 def power_headroom_alerts(crew) -> list[dict]:
     """The power planner: keep POWER_HEADROOM over measured demand (and booked swaps), with a steam station queued
     early ("headroom-": no pause) rather than at the limit (the urgent "power-capacity" alert at 95%). The key
-    carries today's capacity, so the next station is asked for once this one stands, if still short.
-    TODO(solar): once solar-energy is researched a solar field (panels + accumulators) would add capacity with no
-    fuel at all; there is no solar module yet, so steam it is (and power_status counts steam engines only)."""
+    carries today's capacity, so the next station is asked for once this one stands, if still short. The fix is a
+    solar field once solar-energy is researched or when steam cannot grow (solar.power_fix)."""
     try:
         ps = crew.power_status()
         if not crew.base.of("steam_power") or not ps["capacity_kw"]:
@@ -684,12 +686,16 @@ def power_headroom_alerts(crew) -> list[dict]:
         return []
     if short <= 0 or max(ps["demand_kw"], ps.get("expected_kw", 0)) > 0.95 * ps["capacity_kw"]:
         return []                                     # enough, or the urgent power-capacity alert has it
+    from .solar import power_fix, steam_stuck, what
+    fix = power_fix(crew, short)
+    why = steam_stuck(crew) if fix["module"] != "steam_power" else ""
     return [{"level": "urgent", "key": f"headroom-power-{ps['capacity_kw']}",
              "what": f"power: {ps['capacity_kw']} kW against {max(ps['demand_kw'], ps.get('expected_kw', 0))} kW drawn"
                      + (f" and {float(ps.get('booked_kw')):.0f} kW booked" if ps.get("booked_kw") else "")
-                     + f": under {int(round((POWER_HEADROOM - 1) * 100))}% headroom, more steam power now (the "
-                       "nearest station grows on its own pump first, another station only when none can)",
-             "fix": {"do": "build", "module": "steam_power", "engines": 2}}]
+                     + f": under {int(round((POWER_HEADROOM - 1) * 100))}% headroom, {what(fix)} now"
+                     + (f" ({why})" if why else " (its accumulators carry the night)" if fix["module"] != "steam_power"
+                        else " (the nearest station grows on its own pump first, another station only when none can)"),
+             "fix": fix}]
 
 
 OIL_WELLS_MIN = 3               # crude wells known before the oil chain is built on them
@@ -939,13 +945,16 @@ def detect(crew) -> list[dict]:
                             "not engines",
                     "fix": None})
     elif (low and low >= max(2, elec // 4)) or over:
+        from .solar import power_fix, what
+        fix = power_fix(crew, max(0.0, load * POWER_HEADROOM - ps["capacity_kw"]))
         out.append({"level": "urgent", "key": "power-capacity",
                     "what": (f"{low}/{elec} electric machines run on low power; " if low else "")
                             + f"the network carries {ps['demand_kw']} kW of {ps['capacity_kw']} kW"
                             + (f" and its fed sites will draw ~{ps['expected_kw']} kW once they run"
                                if ps.get("expected_kw", 0) > ps["demand_kw"] else "")
-                            + ": more steam power (a station that stands grows first)",
-                    "fix": {"do": "build", "module": "steam_power", "engines": 2}})
+                            + (": more steam power (a station that stands grows first)"
+                               if fix["module"] == "steam_power" else f": {what(fix)}"),
+                    "fix": fix})
     else:
         out += power_headroom_alerts(crew)            # 30% over demand, queued early without a pause
 

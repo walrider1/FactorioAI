@@ -376,7 +376,8 @@ def headroom_goals(crew) -> list[dict]:
     goals = []
     p = crew.power_status()
     if max(p["demand_kw"], p.get("expected_kw", 0)) * POWER_HEADROOM > p["capacity_kw"]:
-        goals.append({"do": "build", "module": "steam_power", "engines": 2})
+        from .solar import power_fix
+        goals.append(power_fix(crew, max(p["demand_kw"], p.get("expected_kw", 0)) * POWER_HEADROOM - p["capacity_kw"]))
     try:
         b = crew.coal_budget()
         if crew.coal_mines() and b["burned_per_min"] > 0 and b["mined_per_min"] < b["burned_per_min"] * COAL_HEADROOM:

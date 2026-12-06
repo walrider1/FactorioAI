@@ -29,7 +29,7 @@ MALL_ITEMS = frozenset({
     "inserter", "long-handed-inserter", "fast-inserter", "burner-inserter",
     "small-electric-pole", "medium-electric-pole", "pipe", "pipe-to-ground",
     "electric-mining-drill", "stone-furnace", "assembling-machine-1", "assembling-machine-2",
-    "iron-chest", "steel-chest", "boiler", "steam-engine", "offshore-pump", "lab", "pump",
+    "iron-chest", "steel-chest", "boiler", "steam-engine", "offshore-pump", "lab", "pump", "solar-panel",
 })
 CHESTS = ("iron-chest", "steel-chest", "wooden-chest")
 

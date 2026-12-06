@@ -52,6 +52,53 @@ The base is sent again past 6 calls, 50 minutes or changes over 45% of the repor
   Haiku prompts past 100k tokens pay 5x: the cost code knows that now. The strategist's report is about 60k.
 - Checks: unchanged. The overseer picks its own next look within 5-30 game minutes, and the assessor (Haiku) cost $0.36
   on 12-04.
+## 2026-12-06: solar field (branch `solar`, labels solar-1 to solar-4, suite late, profile rules)
+
+**Does power limit the late games? Barely.** The four late checkpoints draw 3.8-6.1 MW (measured) against
+10.8-17.1 MW of steam engines, and no machine is on low power. In the three 12-05 fresh full games (600 min each) the
+"low power" and "power-capacity" alerts never fire. The 8-9 "more steam power" alerts per game come from the expected
+load (0.7 x every fed site's full draw), not from what is measured. What does go wrong is coal: boilers at 0 coal 75x
+(828) and 13x (315), almost all at one hand-fed station whose chest is out of reach (site 47), and stations that cannot
+grow in place ("no room beside it"). New stations are still built on other shore, and none of the steam builds failed
+for lack of shore. base-late shows the same pattern: 0 low power, boilers at 0 coal 0-26 times.
+
+**What:** a new module, `solar_field` (bots/brain/solar.py). It builds solar panels, plus accumulators (0.84 a panel)
+when batteries can be had. They sit in 3x3 cells either side of small-pole columns, on free land: off ore, off the
+floorplan, and out of the band ahead of the spine's end. The crew's connect step wires it in. Its parts come from the
+kit (Crew.make), and solar-panel is now a mall item. Every power rule asks `solar.power_fix` which fix to build
+(headroom, power-capacity, electric swap, roadmap, close-out, power first):
+- steam by default;
+- a field with accumulators once batteries can be had;
+- panels alone when steam cannot grow (a steam station failed in the last hour, or coal mined < burned). This needs
+  green science; the build researches solar-energy if it is not in yet. Panels without accumulators stay under half of
+  what the base draws.
+power_status adds `solar_kw` (only panels the accumulators carry, 42 kW each), `solar_day_kw` (the rest, day power
+that is no capacity), `solar_peak_kw`, `solar_panels` and `accumulators`, so the deciders see them. +253 solar.py,
++117 tests, +45/-23 elsewhere.
+
+**Labels:**
+- solar-1: stopped. It ran freeplay's code: the shared venv's editable install. Fixed by 89ea2d9 (cherry-pick of 34639a5).
+- solar-2 (53c72c3): panels counted at 42 kW even with no accumulators, and solar was picked whenever solar-energy
+  was in. late-f828: two fields, 50 panels; the outpost build that triggered them took 47 min. late-f757: two fields,
+  20 panels. Second pair stopped. A review then found panels with no accumulators would brown out every night.
+- solar-3: stopped after 2 minutes, superseded.
+- solar-4 (5d3bdfe): firm capacity only, panels alone only when steam is stuck.
+
+`compare base-late solar-4`: 2/4 passes against 1/4, **no worse**.
+
+| checkpoint | base-late: pass, t, red/green/blue at end, dead | solar-4 | solar fields built in solar-4 |
+|---|---|---|---|
+| late-f828 | no, 40.3, 13.8/10.7/6.8, dead r/g/b 21.6, purple 77.2 | no, 40.1, 18.4/15.7/21.7, purple 62.8 | none (steam) |
+| late-f757 | no, -, 3.8/1.3/1.1, purple 17.9 | no, -, 3.3/5.7/5.7, none | none (steam) |
+| blue-f828 | yes, 33.4, 4.8/5.1/4.1, none | yes, 31.2, 4.1/4.3/4.1, none | 3 fields, 30 panels (coal short) |
+| blue-f315 | no, 30.0, 21.0/13.0/12.2, dead r/g/b 24.6 | yes, 30.6, 18.4/15.9/21.3, none | 3 fields, 38 panels (coal short) |
+
+No accumulators anywhere: there is no battery factory in these games. The late-f828 and late-f757 games built no
+solar, so their gains are run-to-run noise. On late-f828, solar-2 built 50 panels and ended at red/green/blue
+3.6/2.6/5.5. solar-4 built none and ended at 18.4/15.7/21.7, base-late at 13.8/10.7/6.8. That gap is the time the
+panels took (crafting their circuits by hand), noise, or both.
+**Decision:** the user's. The change is no worse; that it is better is not shown. Solar only shows up in games where
+coal runs short.
 
 ## 2026-12-05: evals on the stream code (label `stream-1204`, commit a81dc00, profile rules)
 
