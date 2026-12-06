@@ -64,6 +64,28 @@ def test_a_route_that_detours_past_a_links_length_is_left_to_a_trunk():
     assert port["fed"] is None and crew.links == []
 
 
+def test_a_link_too_long_for_its_route_gets_its_trunk_goal_and_the_trunk_lays_the_long_belt():
+    """Eval fresh 315719412: coal into two big iron columns failed for 230 minutes on "routes run 316 tiles, more than
+    a link's 300"; no trunk goal was queued for it, and a trunk goal would only have relinked (the source is in
+    reach)."""
+    from brain.assess import far_link_fix
+    w = GridWorld(used={(x, y) for x in range(88, 92) for y in range(-65, 66)})
+    w.look = lambda *a, **k: None
+    w.doing = lambda *a: None
+    crew = _link_crew(w)
+    crew._budget = lambda item=None: {}
+    crew._fits = lambda budget, root, need, item: True
+    src = crew.base.add(Site("electric_mine", {"resource": "iron-ore", "into": "chest"}, (0, 0)))
+    src.chests.append((0.5, 0.5, "iron-plate"))
+    port = {"item": "iron-plate", "end": [180, 0], "approach": [179, 0], "fed": None}
+    site = crew.base.add(Site("factory", {"item": "x", "ports": [port]}, (181, 0)))
+    with pytest.raises(BuildError) as exc:
+        crew._link_port(port, site, [(0.5, 0.5, src)], [], kind="item")
+    crew._note_link_fail(tuple(port["end"]), "iron-plate", site, str(exc.value))
+    assert far_link_fix({"why": str(exc.value), "into_site": site.id, "item": "iron-plate"}) ==         {"do": "trunk", "site": site.id, "item": "iron-plate"}
+    assert "trunk carries iron-plate" in crew.trunk(site.id, "iron-plate") and port["fed"] == [0.5, 0.5]
+
+
 def test_a_trunk_goal_lays_one_long_belt_from_the_far_source_into_the_port():
     w = GridWorld()
     w.look = lambda *a, **k: None
@@ -105,6 +127,34 @@ def test_a_fed_port_short_of_its_far_trunk_gets_a_second_trunk_of_its_own():
     assert crew._overloaded("copper-plate") == []                    # 20 + the 40 it lacks from the second
     with pytest.raises(BuildError, match="no unfed input port"):     # nothing short now, nothing to add
         crew.trunk(site.id, "copper-plate")
+
+
+def test_a_head_columns_line_is_joined_from_the_side_or_turning_in_behind_its_first_tile():
+    """Eval late-f757: the head column's link had no straight belt free on either side, so a far column's 244 copper
+    plates a minute stood in full furnaces. The line its link starts from is joined too: from a free side, and
+    head-on behind its first tile, turning in there when the tile behind that is taken."""
+    from brain import outposts
+    from brain.modules import line_record
+    w = GridWorld()
+    crew = _link_crew(w)
+    tiles = [(10, y) for y in range(6)]
+    col = crew.base.add(Site("smelter_column", {"resource": "copper-ore",
+                                                "line": line_record("copper-plate", tiles, "south", (10, 6), 100.0)},
+                             (8, 3)))
+    ln = {"source": col.params["line"]["source"], "item": "copper-plate",
+          "steps": [("belt", (10, 6), "south"), ("belt", (10, 7), "west")]}
+    w.used |= set(tiles) | {(9, y) for y in range(6)} | {(10, -2)}           # furnaces west, the straight way in taken
+    sides = crew._sideload_ports([ln], "copper-plate")
+    assert sides and all(t["end"][0] == 11 and t["approach"][0] == 12 and q is ln for t, q in sides)
+    w.used |= {(11, y) for y in range(6)}
+    assert crew._sideload_ports([ln], "copper-plate") == []
+    [(tgt, q)] = crew._sideload_ports([ln], "copper-plate", turns=True)
+    assert tgt["end"] == [10, -1] and tgt["approach"] in ([9, -1], [11, -1]) and tgt["facing"] == "south" and q is ln
+    crew.kn.unlocked = set()
+    steps = outposts.plan_trunk(crew, (20, -1), tgt)
+    assert steps[-1] == ("belt", (10, -1), "south") and steps[-2][1] == tuple(tgt["approach"])
+    plan = crew._plan_link(tgt, [(20.5, -1.5, None)], [], 40, False, fresh=0.0)    # a boost link (eval far-3, f757)
+    assert plan["steps"][-1] == ("belt", (10, -1), "south")
 
 
 def test_an_outpost_never_puts_more_on_one_trunk_than_its_belt_carries():

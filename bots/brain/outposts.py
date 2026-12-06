@@ -1184,27 +1184,125 @@ def _near_line(t, a, b, width: float) -> bool:
     return math.dist(t, (ax + u * dx, ay + u * dy)) <= width
 
 
-TRUNK_WIDTHS = (12, 28, 56)     # corridor half-widths tried in turn
+# The corridor's half-width along the straight line, tried first. Wider ones (28, 56) reached into ground no look
+# had seen (a look covers 32 tiles each side of the line) and cost 97 s of search for one failed outpost.
+TRUNK_WIDTH = 12
+# What no straight corridor gets past is gone round on a coarse map first: cells of COARSE x COARSE tiles, as far as
+# COARSE_MARGIN tiles outside the box of the two ends, then the belt is routed inside COARSE_SPAN cells each side of
+# that way (tried in turn). Eval runs of 2026-12-05: the floorplan's slots (no belt crosses one) walled the base off
+# from far coal and ore, "no trunk route ... to any of 3 column spots" and "no route inside a corridor along the way".
+COARSE = 4
+COARSE_MARGIN = 160
+COARSE_SPAN = (3, 6)
+COARSE_LOOKS = 3                # times the ground along a coarse way is looked at before the belt is routed
+
+
+def coarse_route(free, start: tuple, goal: tuple, margin: int = COARSE_MARGIN, cell: int = COARSE,
+                 under: bool = True) -> list | None:
+    """The cells (cx, cy) a long belt passes from `start` to `goal`, or None: an A* over cells, open when any tile
+    of it takes a belt (free(t)) and cheaper the more do; with `under`, one closed cell in a straight line is
+    crossed as an underground pair would cross it."""
+    import heapq
+    c0, c1 = (start[0] // cell, start[1] // cell), (goal[0] // cell, goal[1] // cell)
+    m = margin // cell
+    x0, x1 = min(c0[0], c1[0]) - m, max(c0[0], c1[0]) + m
+    y0, y1 = min(c0[1], c1[1]) - m, max(c0[1], c1[1]) + m
+    share: dict = {c0: 1.0, c1: 1.0}
+
+    def open_(c) -> float:
+        if c not in share:
+            share[c] = sum(free((c[0] * cell + i, c[1] * cell + j)) for i in range(cell) for j in range(cell)) \
+                / (cell * cell) if x0 <= c[0] <= x1 and y0 <= c[1] <= y1 else 0.0
+        return share[c]
+
+    h = lambda c: abs(c[0] - c1[0]) + abs(c[1] - c1[1])
+    best, parent, heap = {c0: 0.0}, {c0: None}, [(h(c0), 0.0, c0)]
+    while heap:
+        _, g, c = heapq.heappop(heap)
+        if c == c1:
+            out = []
+            while c is not None:
+                out.append(c)
+                c = parent[c]
+            return out[::-1]
+        if g > best[c]:
+            continue
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            n, cost = (c[0] + dx, c[1] + dy), 0.0
+            if open_(n) <= 0.0:
+                n, cost = (n[0] + dx, n[1] + dy), 3.0      # under one closed cell
+                if not under or open_(n) <= 0.0:
+                    continue
+            ng = g + cost + 1.0 + 3.0 * (1.0 - open_(n))
+            if ng < best.get(n, 1e18):
+                best[n], parent[n] = ng, c
+                heapq.heappush(heap, (ng + h(n), ng, n))
+    return None
 
 
 def plan_trunk(crew, start: tuple, port: dict, block: set = frozenset(), ug_reach: int | None = None) -> list | None:
-    """The trunk's route: belts from `start` into the port, inside a corridor along the straight line, never over
-    `block` (the inserter that loads it, say)."""
+    """The trunk's route: belts from `start` into the port, never over `block` (the inserter that loads it, say):
+    inside a corridor along the straight line, else along a coarse way round what blocks that (coarse_route). A
+    port with "facing" gets its last belt turned that way (it joins a line from behind: Crew._sideload_ports)."""
+    steps = _plan_trunk(crew, start, port, block, ug_reach)
+    if steps and port.get("facing"):
+        steps[-1] = ("belt", steps[-1][1], port["facing"])
+    return steps
+
+
+def _plan_trunk(crew, start: tuple, port: dict, block: set, ug_reach: int | None) -> list | None:
     from . import belts
     end, appr = tuple(port["end"]), tuple(port["approach"])
     others = {tuple(t) for s, pt in crew.all_ports() if pt is not port for t in (pt["end"], pt["approach"])}
     mine = {start, end, appr}
     ug = "underground-belt" in crew.kn.unlocked
-    for width in TRUNK_WIDTHS:
-        bad = crew.bad_tiles() if hasattr(crew, "bad_tiles") else crew._bad_belt
-        free = lambda t, wd=width, bad=bad: ((t in mine or crew._belt_free(t)) and t not in bad
-                                    and t not in block and _near_line(t, start, appr, wd))
-        steps = belts.route_belt(free, start, appr, end, avoid=others - mine, underground=ug, margin=width,
-                                 limit=600_000, ug_block=crew.ug_cover() if ug and hasattr(crew, "ug_cover") else None,
-                                 ug_reach=ug_reach or belts.UG_REACH,
-                                 ground=belts.ore_ground(crew.w) if hasattr(crew, "w") else None)
-        if steps:
-            return steps
+    bad = crew.bad_tiles() if hasattr(crew, "bad_tiles") else crew._bad_belt
+    seen: dict = {}
+
+    def ok(t) -> bool:
+        if t not in seen:
+            seen[t] = (t in mine or (crew._belt_free(t) and t not in others)) and t not in bad and t not in block
+        return seen[t]
+
+    def route(free, margin):
+        return belts.route_belt(free, start, appr, end, avoid=others - mine, underground=ug, margin=margin,
+                                limit=600_000, ug_block=crew.ug_cover() if ug and hasattr(crew, "ug_cover") else None,
+                                ug_reach=ug_reach or belts.UG_REACH,
+                                ground=belts.ore_ground(crew.w) if hasattr(crew, "w") else None)
+    steps = route(lambda t: ok(t) and _near_line(t, start, appr, TRUNK_WIDTH), TRUNK_WIDTH)
+    if steps:
+        return steps
+    w = getattr(crew, "w", None)
+    known = getattr(w, "seen", None) if callable(getattr(w, "look", None)) else None
+    for rounds in range(COARSE_LOOKS, -1, -1):
+        # ground no look has seen yet counts as half open: the way may lead through it, and it is looked at first
+        cells = coarse_route(lambda t: ok(t) or 0.5 * (known is not None and t not in known), start, appr,
+                             under=ug)
+        if not cells:
+            break
+        dark = [] if known is None else [(cx * COARSE + 2, cy * COARSE + 2) for cx, cy in cells
+                                         if any((cx * COARSE + i, cy * COARSE + j) not in known
+                                                for i in (0, COARSE - 1) for j in (0, COARSE - 1))]
+        if dark and rounds:
+            looked: list = []
+            for q in dark:
+                if all(math.dist(q, e) > 24 for e in looked):
+                    looked.append(q)
+                    try:
+                        w.look(*q, radius=32)
+                    except BuildError:
+                        pass
+            seen.clear()
+            continue
+        for span in COARSE_SPAN:
+            near = {(cx + i, cy + j) for cx, cy in cells for i in range(-span, span + 1) for j in range(-span, span + 1)}
+            xs, ys = [c[0] for c in near], [c[1] for c in near]
+            margin = COARSE + max(min(start[0], appr[0]) - COARSE * min(xs), COARSE * max(xs) - max(start[0], appr[0]),
+                                  min(start[1], appr[1]) - COARSE * min(ys), COARSE * max(ys) - max(start[1], appr[1]))
+            steps = route(lambda t: ok(t) and (t[0] // COARSE, t[1] // COARSE) in near, margin)
+            if steps:
+                return steps
+        break
     return None
 
 

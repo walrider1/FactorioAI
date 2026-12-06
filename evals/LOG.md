@@ -99,6 +99,46 @@ solar, so their gains are run-to-run noise. On late-f828, solar-2 built 50 panel
 panels took (crafting their circuits by hand), noise, or both.
 **Decision:** the user's. The change is no worse; that it is better is not shown. Solar only shows up in games where
 coal runs short.
+## 2026-12-06: far fields reach the bus head (labels `far-3`, `far-4`, branch `far`, profile rules)
+
+Suite `late` (blue-holds on late-f828, late-f757, blue-f828, blue-f315) against `base-late` (b7963ca, run in the
+freeplay-next checkout; its rows are in that checkout's results.jsonl). In base-late the outposts were built, but the
+plates did not arrive:
+- 828: a coal outpost's 311-tile trunk found no route, and coal trunks failed "no route inside a corridor", so far
+  burner columns stood without fuel;
+- 757: far columns stood full because the head column's 7-step link had no free side to join;
+- 315: the big iron columns' coal ports stayed unlinked ("routes run 316 tiles, more than a link's 300"), and no trunk
+  goal followed.
+
+**Changes** (lines added/deleted in bot code):
+- 3484882, outposts.py +103/-13. Trunks no longer search only 12/28/56-wide straight corridors, which the zones' slot
+  band walled off. A coarse A* over 4x4 cells comes first (unseen cells are looked at), then the belt is routed
+  inside that coarse path.
+- 3a42554, crew.py +46/-24, mostly re-indent. A head column's link is joined through its line: from the side, head-on
+  behind its first tile, or turning in there.
+- bb90bef, crew.py +8/-2. A link refused only for its route length names a trunk, so assess queues the trunk goal and
+  the trunk lays it.
+- 7a27e55, crew.py +5/-3 (far-4). The boost path (link goals) also uses the turn-in joins. far-3 showed that late-f757's
+  far copper column still stood full: only the trunk path had used them.
+
+`far-1` and `far-2` rows are void: they ran the stream checkout's code (no PYTHONPATH for the game; fixed by the
+cherry-picked 9feba55) and were stopped early.
+
+**far-3 (9feba55) against base-late**, per game: pass, t_target, dead min, end rates red/green/blue a minute, iron/copper
+plate a minute.
+- late-f828: fail -> fail. t 40.3 -> 44.1. Dead r/g/b 21.6 + purple 77.2 -> purple 16.7 only (bar 15). End
+  13.8/10.7/6.8 -> 12.6/9.8/23.6; iron 388 -> 852, copper 205 -> 265.
+- late-f757: fail -> fail. No target on either. Dead purple 17.9 -> 28.3. End 3.8/1.3/1.1 -> 4.2/1.5/1.6; copper
+  59 -> 69. The far copper column (site 62) stood full all game, which led to far-4.
+- blue-f828: pass -> pass. t 33.4 -> 33.9. Nothing dead either way. End 4.8/5.1/4.1 -> 11.5/10.8/15.7; iron 197 -> 823.
+- blue-f315: fail -> **pass**. t 30.0 -> 30.5. Dead r/g/b 24.6 -> none. End 21.0/13.0/12.2 -> 19.1/15.1/10.1. But
+  its four iron outposts took about 85 game minutes, and the purple factory step was never reached (base made 4.0
+  purple a minute at the end).
+
+`compare base-late far-3` (with base-late's rows added for the call): blue-holds 1/4 -> 2/4, **better; B is no worse**.
+far-4 (late-f757 and late-f828 at 7a27e55) is running.
+**Decision:** keep; the user reviews the branch. Before it is pushed, the `ladder` suite still has to run, as a
+logistics change needs.
 
 ## 2026-12-05: evals on the stream code (label `stream-1204`, commit a81dc00, profile rules)
 

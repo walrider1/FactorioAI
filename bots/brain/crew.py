@@ -6240,12 +6240,13 @@ class Crew:
         return tuple(sorted(s.id for s in self.base.sites if s.params.get("resource") == resource
                             and s.kind in ("electric_mine", "burner_mine", "outpost")))
 
-    def _sideload_ports(self, chain: list[dict], item: str = "coal") -> list[tuple[dict, dict]]:
+    def _sideload_ports(self, chain: list[dict], item: str = "coal", turns: bool = False) -> list[tuple[dict, dict]]:
         """Where a belt can join a chain from the side: beside a straight belt fed straight from behind (so it
         stays straight), pointing into it. A port-like target for each, with the link it joins. A kept belt whose
         source came down (its inserter taken up) is joined head-on too: a belt running into its first tile from
         behind, where the inserter stood. Run 20261124-015025: kept belts with no straight stretch to join from
-        the side were taken up and relinked."""
+        the side were taken up and relinked. With `turns` (for a planner that keeps a port's "facing": plan_trunk, _plan_link) a
+        line's first tile may be joined by a belt that turns into the tile behind it from the side."""
         from . import belts
         others = {tuple(t) for s, pt in self.all_ports() for t in (pt["end"], pt["approach"])}
         out = []
@@ -6258,28 +6259,48 @@ class Crew:
                 if not ({end, appr} & others) and all(self._belt_free(t) for t in (end, appr)):
                     out.append(({"item": item, "end": list(end), "approach": list(appr), "per_minute": 0,
                                  "boost": True, "head": True}, ln))
-            for i in range(1, len(st)):
-                # b stays straight when something feeds it from behind in its own direction: a belt facing the
-                # same way, or an underground exit. What comes after b does not matter (an underground entrance,
-                # a turn, the port). Run 20261127-101219: the bus head's only iron belt was 27 steps of which all
-                # but five were underground pairs, no three straight belts in a row, so no spare source could
-                # ever join it; triage built four more iron mines instead, none of which could join either.
-                a, b = st[i - 1], st[i]
-                if b[0] != "belt" or a[2] != b[2]:
-                    continue
-                if not (a[0] == "belt" or (a[0] == "ug" and len(a) > 3 and a[3] == "output")):
-                    continue
-                avx, avy = belts.VEC[a[2]]
-                if (a[1][0] + avx, a[1][1] + avy) != tuple(b[1]):
-                    continue
-                for p in (belts.LEFT[b[2]], belts.RIGHT[b[2]]):
-                    vx, vy = belts.VEC[p]
-                    end = (b[1][0] - vx, b[1][1] - vy)
-                    appr = (end[0] - vx, end[1] - vy)
-                    if {end, appr} & others or not all(self._belt_free(t) for t in (end, appr)):
+            line = self.line_at(ln["source"]) if ln.get("source") is not None else None
+            runs = [st]
+            if line and line.get("item") == item and line.get("tiles") and line.get("facing") in belts.VEC:
+                # the line the link starts from (a column's plates) is joined too: from the side, and head-on into its
+                # first tile from behind (both lanes, upstream of every furnace). Eval late games of 2026-12-05: a far
+                # copper column's 244 plates a minute stood in full furnaces for 250 minutes; the head column's link
+                # was 7 steps, two of them underground, none free on either side, while its line had room
+                runs.append([("belt", tuple(t), line["facing"]) for t in line["tiles"]])
+                vx, vy = belts.VEC[line["facing"]]
+                t0 = tuple(line["tiles"][0])
+                end = (t0[0] - vx, t0[1] - vy)
+                appr = (end[0] - vx, end[1] - vy)
+                for side in (None, belts.LEFT[line["facing"]], belts.RIGHT[line["facing"]]) if turns else (None,):
+                    if side is not None:               # a belt turning into the tile behind the line's first one
+                        appr = (end[0] - belts.VEC[side][0], end[1] - belts.VEC[side][1])
+                    if not ({end, appr} & others) and all(self._belt_free(t) for t in (end, appr)):
+                        out.append(({"item": item, "end": list(end), "approach": list(appr), "per_minute": 0,
+                                     "boost": True, "head": True, **({"facing": line["facing"]} if side else {})}, ln))
+                        break
+            for st in runs:
+                for i in range(1, len(st)):
+                    # b stays straight when something feeds it from behind in its own direction: a belt facing the
+                    # same way, or an underground exit. What comes after b does not matter (an underground entrance,
+                    # a turn, the port). Run 20261127-101219: the bus head's only iron belt was 27 steps of which all
+                    # but five were underground pairs, no three straight belts in a row, so no spare source could
+                    # ever join it; triage built four more iron mines instead, none of which could join either.
+                    a, b = st[i - 1], st[i]
+                    if b[0] != "belt" or a[2] != b[2]:
                         continue
-                    out.append(({"item": item, "end": list(end), "approach": list(appr), "per_minute": 0,
-                                 "boost": True}, ln))
+                    if not (a[0] == "belt" or (a[0] == "ug" and len(a) > 3 and a[3] == "output")):
+                        continue
+                    avx, avy = belts.VEC[a[2]]
+                    if (a[1][0] + avx, a[1][1] + avy) != tuple(b[1]):
+                        continue
+                    for p in (belts.LEFT[b[2]], belts.RIGHT[b[2]]):
+                        vx, vy = belts.VEC[p]
+                        end = (b[1][0] - vx, b[1][1] - vy)
+                        appr = (end[0] - vx, end[1] - vy)
+                        if {end, appr} & others or not all(self._belt_free(t) for t in (end, appr)):
+                            continue
+                        out.append(({"item": item, "end": list(end), "approach": list(appr), "per_minute": 0,
+                                     "boost": True}, ln))
         return out
 
     def _belt_free(self, t) -> bool:
@@ -6350,7 +6371,7 @@ class Crew:
             return False
         chain = [ln for ln in self.links if ln["item"] == item and ln.get("boost_into") is None
                  and ln.get("kind") not in ("trunk", "science") and self._coal_root(ln) == tuple(root)]
-        return bool(chain and self._sideload_ports(chain, item))
+        return bool(chain and self._sideload_ports(chain, item, turns=True))
 
     def boost_links(self) -> tuple[list[str], list[str]]:
         """Feed a spare source into every chain whose ports take more than its source gets (any item): a belt
@@ -6377,7 +6398,7 @@ class Crew:
                 continue
             site = self.base.get(chain[0]["to_site"])
             taps = self._boost_taps(item, root, site)
-            targets = self._sideload_ports(chain, item)
+            targets = self._sideload_ports(chain, item, turns=True)
             ahead = [t for t in targets if tuple(t[1]["source"]) == tuple(root) and self._before_taps(*t)]
             moved = self._move_boost(root, item, ahead, site) if self._may_retry(key) else None
             if moved:
@@ -6751,7 +6772,11 @@ class Crew:
                     return part
             if not srcs:
                 raise BuildError(f"no source of {it} with any to spare for site {site.id}: build one first")
-            if self._manhattan(srcs[0][:2], port["end"]) <= belts.LINK_REACH:
+            # a source in reach whose only belt route is longer than a link's (LINK_ROUTE_MAX) gets the long belt here.
+            # Eval fresh 315719412: coal into two 13-furnace iron columns failed on "routes run 316 tiles, more than a
+            # link's 300" for 230 minutes, and every trunk goal answered with a relink that failed the same way
+            too_long = "more than a link's" in str((self._link_fails.get(tuple(port["end"])) or {}).get("reason") or "")
+            if self._manhattan(srcs[0][:2], port["end"]) <= belts.LINK_REACH and not too_long:
                 return f"a {it} source is within a link's reach of site {site.id}: " + self.relink(site.id, it)
         others = {tuple(t) for s, pt in self.all_ports() if pt is not port for t in (pt["end"], pt["approach"])}
         appr = tuple(port["approach"])
@@ -6920,7 +6945,8 @@ class Crew:
                 supply, load = min(supply, gets), max(load, want)
             if root is None or short <= 0.5:
                 continue
-            targets = sorted(self._sideload_ports(chain, it), key=lambda q: math.dist(q[0]["end"], pt["end"]))[:4]
+            targets = sorted(self._sideload_ports(chain, it, turns=True),
+                             key=lambda q: math.dist(q[0]["end"], pt["end"]))[:4]
             srcs = [q for q in (only if only is not None else self._free_outputs(it, site, short))
                     if (q[0], q[1]) != tuple(root)]
             srcs = sorted(srcs, key=lambda q: self._manhattan(q[:2], pt["end"]))[:self.TRUNK_SOURCES]
@@ -7287,8 +7313,10 @@ class Crew:
         if err is not None:
             raise BuildError(f"{str(err)[:160]}; {self._walls_note(port, site)}")
         if getattr(self, "_too_long", None):
+            # (it names FAR_LINK, "a link reaches": assess queues the trunk goal, which lays the long belt)
             raise BuildError(f"the only belt routes from the sources run {self._too_long} tiles, more than a link's "
-                             f"{belts.LINK_ROUTE_MAX}: build a source next to site {site.id}, or a trunk goal "
+                             f"{belts.LINK_ROUTE_MAX} (a link reaches {belts.LINK_ROUTE_MAX} tiles of belt at most): "
+                             f"build a source next to site {site.id}, or a trunk goal "
                              f'({{"do": "trunk", "site": {site.id}, "item": "{pack or port.get("item")}"}})')
         ug = "underground-belt" in self.kn.unlocked
         raise BuildError("no belt route from the source to the port even with a wide detour, taps on existing "
@@ -7687,6 +7715,8 @@ class Crew:
                                      ground=belts.ore_ground(self.w))   # round the ore patches where it can
             if not steps:
                 return None
+            if port.get("facing"):                     # it turns into the tile behind a line's first one
+                steps[-1] = ("belt", steps[-1][1], port["facing"])
             if reach and belts.route_len(steps) > belts.LINK_ROUTE_MAX:
                 self._too_long = belts.route_len(steps)  # a detour this long is a trunk's job, not a link's
                 return None
