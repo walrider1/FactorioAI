@@ -172,6 +172,44 @@ def test_a_long_trunk_is_routed_in_a_corridor_and_recorded_as_a_link():
     assert crew._belt_taps("iron-ore", None) == []                # nobody taps a trunk
 
 
+def _far_trunk(crew, w):
+    _ore_world(w)
+    out = crew.base.add(Site("outpost", {"resource": "iron-ore", "head": [300, 0], "head_dir": "west",
+                                         "trunk_to": None}, (310, 2)))
+    port = {"item": "iron-ore", "end": [0, 9], "approach": [0, 8], "trunk": True, "fed": None}
+    col = crew.base.add(Site("smelter_column", {"resource": "iron-ore", "ports": [port]}, (-3, 14)))
+    w.doing = lambda text: None
+    return out, col
+
+
+def test_a_trunk_goes_round_a_wall_far_wider_than_any_straight_corridor():
+    crew, w, _ = _crew()
+    out, col = _far_trunk(crew, w)
+    w.look = lambda x, y, radius=32: None
+    wall = {(x, y) for x in range(150, 160) for y in range(-110, 110)}   # the floorplan's slots: no belt crosses
+    w.used |= wall
+    rec = outposts.lay_trunk(crew, out, col)
+    tiles = {s[1] for s in rec["steps"]}
+    assert not tiles & wall and any(abs(t[1]) >= 110 for t in tiles) and rec["steps"][-1][1] == (0, 9)
+
+
+def test_a_coarse_way_through_ground_nobody_has_seen_is_looked_at_before_the_belt_is_routed():
+    crew, w, _ = _crew()
+    out, col = _far_trunk(crew, w)
+    w.seen = {(x, y) for x in range(-20, 320) for y in range(-20, 30)}       # the band along the straight line
+    w.used |= {(x, y) for x in range(150, 160) for y in range(-60, 60)}
+    w.free = lambda tiles, need_seen=True: all(t in w.seen and t not in w.used for t in tiles)
+    looks = []
+
+    def look(x, y, radius=32):
+        looks.append((x, y))
+        w.seen |= {(int(x) + i, int(y) + j) for i in range(-radius, radius + 1) for j in range(-radius, radius + 1)}
+    w.look = look
+    steps = outposts.plan_trunk(crew, (299, 0), col.params["ports"][0])
+    assert looks and steps and steps[-1][1] == (0, 9)
+    assert all(t in w.seen and t not in w.used for t in {s[1] for s in steps})
+
+
 def test_the_outlook_prepares_the_next_patch_before_the_drills_stop():
     crew, w, _ = _crew()
     _ore_world(w, box=(-20, -10, 0, 10))
