@@ -1242,7 +1242,15 @@ def coarse_route(free, start: tuple, goal: tuple, margin: int = COARSE_MARGIN, c
 
 def plan_trunk(crew, start: tuple, port: dict, block: set = frozenset(), ug_reach: int | None = None) -> list | None:
     """The trunk's route: belts from `start` into the port, never over `block` (the inserter that loads it, say):
-    inside a corridor along the straight line, else along a coarse way round what blocks that (coarse_route)."""
+    inside a corridor along the straight line, else along a coarse way round what blocks that (coarse_route). A
+    port with "facing" gets its last belt turned that way (it joins a line from behind: Crew._sideload_ports)."""
+    steps = _plan_trunk(crew, start, port, block, ug_reach)
+    if steps and port.get("facing"):
+        steps[-1] = ("belt", steps[-1][1], port["facing"])
+    return steps
+
+
+def _plan_trunk(crew, start: tuple, port: dict, block: set, ug_reach: int | None) -> list | None:
     from . import belts
     end, appr = tuple(port["end"]), tuple(port["approach"])
     others = {tuple(t) for s, pt in crew.all_ports() if pt is not port for t in (pt["end"], pt["approach"])}

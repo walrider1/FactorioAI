@@ -107,6 +107,32 @@ def test_a_fed_port_short_of_its_far_trunk_gets_a_second_trunk_of_its_own():
         crew.trunk(site.id, "copper-plate")
 
 
+def test_a_head_columns_line_is_joined_from_the_side_or_turning_in_behind_its_first_tile():
+    """Eval late-f757: the head column's link had no straight belt free on either side, so a far column's 244 copper
+    plates a minute stood in full furnaces. The line its link starts from is joined too: from a free side, and
+    head-on behind its first tile, turning in there when the tile behind that is taken."""
+    from brain import outposts
+    from brain.modules import line_record
+    w = GridWorld()
+    crew = _link_crew(w)
+    tiles = [(10, y) for y in range(6)]
+    col = crew.base.add(Site("smelter_column", {"resource": "copper-ore",
+                                                "line": line_record("copper-plate", tiles, "south", (10, 6), 100.0)},
+                             (8, 3)))
+    ln = {"source": col.params["line"]["source"], "item": "copper-plate",
+          "steps": [("belt", (10, 6), "south"), ("belt", (10, 7), "west")]}
+    w.used |= set(tiles) | {(9, y) for y in range(6)} | {(10, -2)}           # furnaces west, the straight way in taken
+    sides = crew._sideload_ports([ln], "copper-plate")
+    assert sides and all(t["end"][0] == 11 and t["approach"][0] == 12 and q is ln for t, q in sides)
+    w.used |= {(11, y) for y in range(6)}
+    assert crew._sideload_ports([ln], "copper-plate") == []
+    [(tgt, q)] = crew._sideload_ports([ln], "copper-plate", turns=True)
+    assert tgt["end"] == [10, -1] and tgt["approach"] in ([9, -1], [11, -1]) and tgt["facing"] == "south" and q is ln
+    crew.kn.unlocked = set()
+    steps = outposts.plan_trunk(crew, (20, -1), tgt)
+    assert steps[-1] == ("belt", (10, -1), "south") and steps[-2][1] == tuple(tgt["approach"])
+
+
 def test_an_outpost_never_puts_more_on_one_trunk_than_its_belt_carries():
     from brain.outposts import Outpost, belt_drills
     assert belt_drills(set()) == 27 and belt_drills(set(), dense=False) == 13          # yellow: 810 / 405 a minute
