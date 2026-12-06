@@ -65,6 +65,22 @@ scenarios:
     pass:
       - {rate: {chemical-science-pack: 5}, over: 30}
     guards: *guards
+  # Late game, from saves of fresh steady-bus games (added 2026-12-06). After blue the near ore, coal and shore run
+  # out: science must keep running on far fields and new power.
+  blue-holds:
+    about: blue runs (or ran) while the near fields run dry; keep red, green and blue at 5 a minute or more
+    start: blue
+    budget_min: 180
+    pass:
+      - {rate: {chemical-science-pack: 5, logistic-science-pack: 5, automation-science-pack: 5}, over: 30}
+    guards: *guards
+  purple-yellow:
+    about: blue and purple run, yellow is researched or next; get yellow science made by machines
+    start: blue
+    budget_min: 240
+    pass:
+      - {rate: {utility-science-pack: 2}, over: 30}
+    guards: *guards
   # Whole game on a fixed map: the north star. Points = the task's milestone points reached within the budget.
   full:
     about: fresh world, as far as possible in 600 game minutes
@@ -96,6 +112,14 @@ suites:
     - {scenario: blue-chain, checkpoint: plastics-d1de4b}
     - {scenario: blue-chain, checkpoint: plastics-3682a2}
     - {scenario: blue-chain, checkpoint: plastics-148b5e}
+  late:                     # after blue: supply and power on far fields (steady-bus saves, three maps)
+    - {scenario: blue-holds, checkpoint: late-f828}
+    - {scenario: blue-holds, checkpoint: late-f757}
+    - {scenario: blue-holds, checkpoint: blue-f828}
+    - {scenario: blue-holds, checkpoint: blue-f315}
+  yellow:                   # the next science
+    - {scenario: purple-yellow, checkpoint: yellow-stream}
+    - {scenario: purple-yellow, checkpoint: late-f315}
   blue:                     # the current wall, on its own (three maps)
     - {scenario: blue-chain, checkpoint: plastics-d1de4b}
     - {scenario: blue-chain, checkpoint: plastics-3682a2}

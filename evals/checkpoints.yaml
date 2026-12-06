@@ -18,6 +18,57 @@ advcirc-caa680:
   save: m00392-auto-073933
   seed: 828074920
   stage: boot
+blue-f315:
+  added: '2026-12-06'
+  era: zones
+  minute: 349.4
+  note: 'fresh 315719412: blue running at 10'
+  rates:
+    blue: 10.1
+    green: 4.5
+    plastic: 103.4
+    purple: 0.0
+    red: 9.3
+    techs: 14
+    yellow: 0.0
+  run: runs/eval/20261205-051958-dedbb6
+  save: m00349-auto-091449
+  seed: 315719412
+  stage: blue
+blue-f757:
+  added: '2026-12-06'
+  era: zones
+  minute: 444.2
+  note: 'fresh 757466790: blue running at 10'
+  rates:
+    blue: 10.0
+    green: 11.7
+    plastic: 38.0
+    purple: 0.0
+    red: 9.1
+    techs: 14
+    yellow: 0.0
+  run: runs/eval/20261205-051938-e05949
+  save: m00444-auto-100153
+  seed: 757466790
+  stage: blue
+blue-f828:
+  added: '2026-12-06'
+  era: zones
+  minute: 322.3
+  note: 'fresh 828074920 (stream-1204 rules): blue just running at 11.7'
+  rates:
+    blue: 11.7
+    green: 24.6
+    plastic: 35.4
+    purple: 0.0
+    red: 12.6
+    techs: 14
+    yellow: 0.0
+  run: runs/eval/20261205-052018-35c93f
+  save: m00322-auto-090135
+  seed: 828074920
+  stage: blue
 blue-running-315:
   added: '2026-12-04'
   era: zones
@@ -121,6 +172,57 @@ green-d1de4b:
   save: m00192-auto-011754
   seed: 315719412
   stage: green
+late-f315:
+  added: '2026-12-06'
+  era: zones
+  minute: 553.8
+  note: 'fresh 315719412: late, ore fields far'
+  rates:
+    blue: 12.6
+    green: 12.8
+    plastic: 55.2
+    purple: 3.1
+    red: 18.9
+    techs: 16
+    yellow: 0.0
+  run: runs/eval/20261205-051958-dedbb6
+  save: m00553-auto-105732
+  seed: 315719412
+  stage: blue
+late-f757:
+  added: '2026-12-06'
+  era: zones
+  minute: 553.1
+  note: 'fresh 757466790: supply wall, every science about 4.4'
+  rates:
+    blue: 4.4
+    green: 4.4
+    plastic: 26.4
+    purple: 0.0
+    red: 4.3
+    techs: 15
+    yellow: 0.0
+  run: runs/eval/20261205-051938-e05949
+  save: m00552-auto-105623
+  seed: 757466790
+  stage: boot
+late-f828:
+  added: '2026-12-06'
+  era: zones
+  minute: 443.0
+  note: 'fresh 828074920: near ore and coal running out, red/green/blue fell to 4/5/3'
+  rates:
+    blue: 3.2
+    green: 5.0
+    plastic: 22.4
+    purple: 0.0
+    red: 4.2
+    techs: 16
+    yellow: 0.0
+  run: runs/eval/20261205-052018-35c93f
+  save: m00442-auto-100205
+  seed: 828074920
+  stage: boot
 oilblock-5000c1:
   added: '2026-12-04'
   era: zones
@@ -521,5 +623,22 @@ steady-purple828:
     yellow: 0.0
   run: 20261204-121839-7917ab
   save: m00420-auto-135718
+  seed: 828074920
+  stage: blue
+yellow-stream:
+  added: '2026-12-06'
+  era: zones
+  minute: 746.5
+  note: 'stream run 12-04 end: purple made, yellow researched, no yellow factory yet'
+  rates:
+    blue: 25.9
+    green: 12.2
+    plastic: 87.0
+    purple: 1.9
+    red: 12.3
+    techs: 16
+    yellow: 0.0
+  run: ../freeplay/runs/local/20261204-125903-4a3b00
+  save: m00746-stop-210331
   seed: 828074920
   stage: blue

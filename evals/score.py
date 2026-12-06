@@ -124,13 +124,26 @@ def events(run: Path) -> list[dict]:
     return out
 
 
+MINES = ("burner_mine", "electric_mine")
+
+
 def upgrade(end: dict) -> bool:
-    """Did this goal put a better building in the old one's place (a burner mine made electric)? That is no teardown.
-    The same kind built again is one, and so is a removal."""
-    new = re.search(r"'module': '(\w+)'", str(end.get("goal", "")))
-    old = re.search(r"removed site \d+ \((\w+)\)", str(end.get("result", "")))
-    return bool(str(end.get("goal", "")).startswith("replace ") and new and old and new[1] != old[1]
-                and not new[1].startswith("burner"))
+    """Is this forced goal no teardown? A teardown takes down a working block. These are not one:
+    - a better building in the old one's place (a burner mine made electric);
+    - a mine retired: burner mines are stopgaps, and an electric mine goes when its ore runs out, its fuel stops or
+      it was fed by hand, or it is built again as a mine (user's OK 2026-12-06: before, these failed whole games).
+    The same kind of factory built again is one, and so is any other removal."""
+    goal, res = str(end.get("goal", "")), str(end.get("result", ""))
+    new = re.search(r"'module': '(\w+)'", goal)
+    old = re.search(r"removed site \d+ \((\w+)\)", res)
+    if goal.startswith("replace ") and new and old and new[1] != old[1] and not new[1].startswith("burner"):
+        return True
+    kind = old[1] if old else None
+    if kind == "burner_mine":
+        return True
+    if goal.startswith("replace ") and new and new[1] in MINES and kind in (None, *MINES):
+        return True
+    return kind == "electric_mine" and bool(re.search(r"mined-out|ore left|out of fuel|fed by hand", goal))
 
 
 def spend(run: Path) -> float:
