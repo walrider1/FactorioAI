@@ -283,6 +283,27 @@ def furnaces_of(site) -> int:
     return sum(1 for e in site.entities if e[0] in ("stone-furnace", "steel-furnace"))
 
 
+COAL_DRY_SHARE = 0.3            # furnaces out of fuel, as a share of a site's, that make it coal-starved
+
+
+def coal_starved(crew, site) -> str:
+    """Why a coal-fed smelting site goes without coal ("": it does not): a share of its furnaces out of fuel, or
+    its coal port unfed with its belt failing to be laid. Electric furnaces need no coal brought to them, so such a
+    site is swapped first. Eval base-late (12-06): far columns stood cold on 311- and 316-tile coal routes for hours,
+    and no electric swap was asked for in any late game while the next science's blocks were being built."""
+    n = furnaces_of(site) or int(site.params.get("count") or 0)
+    dry = int((site.health or {}).get("no_fuel", 0))
+    if dry and dry >= max(1.0, COAL_DRY_SHARE * n):
+        return f"{dry} of {n} furnaces out of coal"
+    fails = getattr(crew, "_link_fails", None) or {}
+    for pt in site.params.get("ports") or []:
+        if pt.get("fuel") and not pt.get("fed") and pt.get("end") is not None:
+            f = fails.get(tuple(pt["end"]))
+            if f:
+                return f"its coal belt cannot be laid ({str(f.get('reason') or '')[:80]})"
+    return ""
+
+
 def swap_goal(crew, site) -> dict | None:
     """The replace that rebuilds a coal-fed column or furnace row with electric furnaces (None: not such a site).
     power_kw: what its furnaces will draw, booked against the network until it is built."""
@@ -351,7 +372,8 @@ def swap_tries(crew, site_id) -> tuple[int, float | None]:
 
 
 def swap_candidates(crew) -> list:
-    """Coal-fed smelting sites worth an electric swap, least risky first: rows before columns, a column no trunk
+    """Coal-fed smelting sites worth an electric swap: a coal-starved one first (coal_starved), then least risky
+    first: rows before columns, a column no trunk
     feeds before one an outpost's trunk feeds (that trunk is laid again), fewest outgoing belts, fewest furnaces.
     Mines about to be rebuilt or mined out, half-built sites, rows on a full patch and sites tried lately wait."""
     try:
@@ -381,7 +403,7 @@ def swap_candidates(crew) -> list:
             srcs.add(tuple(round(v, 2) for v in s.params["line"]["source"]))
         outs = sum(1 for ln in links if (round(ln["source"][0], 2), round(ln["source"][1], 2)) in srcs)
         trunk = s.kind == "smelter_column" and s.params.get("outpost") is not None
-        out.append(((s.kind != "electric_mine", trunk, outs, furnaces_of(s), s.id), s))
+        out.append(((not coal_starved(crew, s), s.kind != "electric_mine", trunk, outs, furnaces_of(s), s.id), s))
     return [s for _, s in sorted(out, key=lambda q: q[0])]
 
 

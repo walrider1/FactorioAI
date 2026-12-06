@@ -614,6 +614,15 @@ def _circuits_to_spare(crew) -> bool:
     return float(st.get("made_per_min") or 0) - float(st.get("used_per_min") or 0) >= SWAP_CIRCUITS_SPARE
 
 
+def _coal_short(crew) -> bool:
+    """Is the base burning more coal than it mines?"""
+    try:
+        b = crew.coal_budget()
+    except Exception:  # noqa: BLE001 - stub crews
+        return False
+    return b["burned_per_min"] > 0 and b["net_per_min"] < 0
+
+
 def electric_swap_alerts(crew) -> list[dict]:
     """Electric smelting (docs/hybrid-plan.md, section 5): once electric furnaces are unlocked, the coal-fed smelter
     columns and furnace rows are rebuilt with them, one at a time and the least risky first (upgrade.swap_candidates),
@@ -632,16 +641,23 @@ def electric_swap_alerts(crew) -> list[dict]:
     except Exception:  # noqa: BLE001 - stub crews in tests
         return []
     can = getattr(crew, "can_obtain", None)
-    if not _circuits_to_spare(crew):
+    # a site starved of coal (or coal short for the whole base) is swapped now: it makes nothing while it waits, and
+    # its electric furnaces take their energy from the grid (solar.power_fix builds panels when coal is short)
+    from .upgrade import coal_starved
+    cold = [s for s in cands if coal_starved(crew, s)]
+    if not cold and _coal_short(crew):
+        cold = cands[:1]
+    blue = "blue-auto" in (getattr(getattr(crew, "w", None), "milestones", None) or {})
+    if not cold and not _circuits_to_spare(crew) or cold and not blue:
         return []                                     # blue science first: it runs on the same advanced circuits
     try:
         from . import build_order
         front = build_order.front(crew.zones, crew)
     except Exception:  # noqa: BLE001 - stub crews, no floorplan
         front = None
-    if front is not None and front["state"] == "next":
+    if not cold and front is not None and front["state"] == "next":
         return []        # the next science first: two small mines took 25 minutes before purple (eval purple-6)
-    for s in cands[:3]:
+    for s in (cold or cands)[:3]:
         g = swap_goal(crew, s)
         n = max(1, int(g["power_kw"] // 180))
         if callable(can) and not can(ELECTRIC_FURNACE, n):
@@ -667,7 +683,9 @@ def electric_swap_alerts(crew) -> list[dict]:
         return [{"level": "urgent", "key": f"swap-electric-{s.id}-{tries}",
                  "what": f"site {s.id} ({s.kind} {s.params.get('resource')}, {n} coal-fed furnaces): rebuilt with "
                          f"electric furnaces beside it ({g['power_kw']} kW booked), then it comes down with its coal "
-                         "belt; no more coal or refuelling for it",
+                         "belt; no more coal or refuelling for it"
+                         + (f" (first: {coal_starved(crew, s) or 'the base burns more coal than it mines'})"
+                            if cold else ""),
                  "fix": g}]
     return []
 
