@@ -29,7 +29,7 @@ SOLAR_TECH, ACC_TECH = "solar-energy", "electric-energy-accumulators"
 MIN_PANELS, MAX_PANELS = 10, 40   # one field: 420 kW to 1.7 MW on average
 CELL, COLS = 3, 7             # a cell is 3 x 3; a pole column with a cell either side is 7 wide
 STEAM_FAIL_MIN = 60.0         # a steam station that failed this recently: steam cannot grow for now
-DAY_SHARE = 0.5               # panels with no accumulators behind them: at most this share of the steam capacity
+DAY_SHARE = 0.5               # panels with no accumulators behind them: at most this share of what the base draws
 AHEAD_CELLS = 4               # spine cells ahead of its end kept free for its growth
 WINDOW = 40                   # tiles each side of a candidate place searched for room
 
@@ -216,8 +216,8 @@ def steam_stuck(crew) -> str:
 def power_fix(crew, short_kw: float = 0.0) -> dict:
     """The build that adds power: a solar field with its accumulators once they can be had; panels alone when steam
     cannot grow (the build researches solar-energy first, once green science is in), while the panels with no
-    accumulators stay under DAY_SHARE of the steam capacity (they carry nothing at night); a steam station
-    otherwise."""
+    accumulators stay under DAY_SHARE of what the base draws (they carry nothing at night, and more would only idle
+    the engines by day); a steam station otherwise."""
     steam = {"do": "build", "module": "steam_power", "engines": 2}
     kn = getattr(crew, "kn", None)
     done = set(getattr(kn, "researched", None) or ())
@@ -230,11 +230,11 @@ def power_fix(crew, short_kw: float = 0.0) -> dict:
         return steam                              # batteries come from a chemical plant: none to be had yet
     try:
         ps = crew.power_status()
-        day, steam_kw = ps.get("solar_day_kw", 0), ps["capacity_kw"] - ps.get("solar_kw", 0)
+        day, draw = ps.get("solar_day_kw", 0), max(ps["demand_kw"], ps.get("expected_kw", 0))
     except Exception:  # noqa: BLE001 - stub crews: no panels yet
-        day, steam_kw = 0, 0
-    if steam_kw:
-        n = min(n, int((DAY_SHARE * steam_kw - day) // PANEL_KW))
+        day, draw = 0, 0
+    if draw:
+        n = min(n, int((DAY_SHARE * draw - day) // PANEL_KW))
     if n < MIN_PANELS:
         return steam                              # day power enough: more panels would not carry the night
     return {"do": "build", "module": NAME, "panels": n, "accumulators": 0}

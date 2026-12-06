@@ -96,8 +96,8 @@ def test_steam_stays_the_default_and_panels_alone_only_when_steam_cannot_grow():
     assert solar.power_fix(_crew(green, failed=(10.0, "no shore")))["module"] == "steam_power"   # long ago
 
 
-def test_panels_without_accumulators_stay_under_half_the_steam_capacity():
-    crew = _crew(("logistic-science-pack",), coal=(90.0, 100.0), cap=3000)
+def test_panels_without_accumulators_stay_under_half_of_what_the_base_draws():
+    crew = _crew(("logistic-science-pack",), coal=(90.0, 100.0), demand=3000)
     assert solar.power_fix(crew, 3000)["panels"] == 35                     # 1.5 MW of day power at most
     crew.power_status = lambda: {"capacity_kw": 3000, "demand_kw": 2900, "solar_day_kw": 1260}
     assert solar.power_fix(crew, 1000)["module"] == "steam_power"          # under 10 more panels fit

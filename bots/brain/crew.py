@@ -3437,6 +3437,8 @@ class Crew:
                 except BuildError as exc:
                     self.foreman.note(f"power first failed: {str(exc)[:100]}")
                     break
+                if self.power_status()["capacity_kw"] <= ps["capacity_kw"]:
+                    break                               # day power only (panels alone): another one adds no more
         finally:
             self._in_power_first = False
         return "".join(f"first {n}; " for n in notes)
