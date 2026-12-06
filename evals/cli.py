@@ -248,8 +248,10 @@ def run_one(scenario: str, *, checkpoint: str | None = None, seed: int | None = 
     log_path = LOGS / f"{eval_id}.log"
     with _launch_lock:                  # a fresh game's folder is named by the arena: find it before the next starts
         before = {p.name for p in EVAL_RUNS.iterdir() if p.is_dir()}
+        # this checkout's arena and bots: the shared .venv's editable install points at another checkout (freeplay)
         proc = subprocess.Popen(argv, cwd=ROOT, stdout=open(log_path, "ab"), stderr=subprocess.STDOUT,
-                                stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
+                                stdin=subprocess.DEVNULL, creationflags=NO_WINDOW,
+                                env={**os.environ, "PYTHONPATH": str(ROOT)})
         say(f"[w{worker}] {scenario} on {where} ({profile}, budget {scen['budget_min']:g} min) pid {proc.pid}")
         if run_dir is None:
             t0 = time.time()
