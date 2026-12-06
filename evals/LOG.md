@@ -45,9 +45,22 @@ plate a minute.
   purple a minute at the end).
 
 `compare base-late far-3` (with base-late's rows added for the call): blue-holds 1/4 -> 2/4, **better; B is no worse**.
-far-4 (late-f757 and late-f828 at 7a27e55) is running.
-**Decision:** keep; the user reviews the branch. Before it is pushed, the `ladder` suite still has to run, as a
-logistics change needs.
+**far-4 (7a27e55)**, only on the two games that failed in both earlier rounds:
+- late-f757: fail. No target, but **nothing dead** (base-late: purple 17.9, far-3: purple 28.3). End r/g/b
+  4.5/2.6/2.7 (base 3.8/1.3/1.1); copper 88 (base 59, far-3 69). The turn-in join was laid: column 62's line
+  into column 21's, 68 belts, last belt south at [101, 64].
+- late-f828: fail. t 48.1 (far-3 44.1, base 40.3). Dead green 14.6 + purple 39.9 (far-3: purple 16.7; base: r/g/b
+  21.6 + purple 77.2). End 8.5/4.8/7.4; iron 543, copper 319. The change acted here as well: an iron boost turning in
+  at minute 446.6, which cut the bus head's iron shortfall from 198 to 65 a minute. From there the build order went
+  another way (a second iron outpost, 37 min, where far-3 built power and the purple factory). With one game a round
+  this cannot be told apart from noise.
+
+`compare far-3 far-4` and `compare base-late far-4` both say WORSE (0/2 against 2/4 and 1/4). That compares only the
+two games that failed before against whole suites, and the flag is late-f828's purple dead 39.9. Two more far-4 games
+(late-f828 again, and blue-f315) were started at 08:29: eval ids 20261206-082906-d0ab2e and 20261206-082926-2f1aa6.
+**Decision:** keep 3484882, 3a42554 and bb90bef (far-3: better, no worse). 7a27e55 waits for those two games: if
+late-f828 again does worse than far-3, revert 7a27e55. Before anything is pushed, the `ladder` suite still has to run,
+as a logistics change needs.
 
 ## 2026-12-05: evals on the stream code (label `stream-1204`, commit a81dc00, profile rules)
 

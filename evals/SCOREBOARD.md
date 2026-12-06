@@ -7,6 +7,7 @@ Every minute is a game minute from the eval's start. "pass" = passes / evals.
 
 | batch (label @ commit) | date | boot | red-to-green | green-to-plastic | blue-chain | full |
 |---|---|---|---|---|---|---|
+| far-4 @ 7a27e55 | 2026-12-06 |  |  |  |  |  |
 | far-3 @ 9feba55 | 2026-12-06 |  |  |  |  |  |
 | far-2 @ 3a42554 | 2026-12-06 |  |  |  |  |  |
 | far-1 @ 3484882 | 2026-12-06 |  |  |  |  |  |
@@ -21,7 +22,6 @@ Every minute is a game minute from the eval's start. "pass" = passes / evals.
 | final-coal @ c67b486 | 2026-12-04 |  |  |  | 0/1 |  |
 | final-oil-4 @ c67b486 | 2026-12-04 |  |  |  | 0/1, dead 27.8 |  |
 | final-oil-3 @ c67b486 | 2026-12-04 |  |  |  | 0/1 |  |
-| final-oil-2 @ c67b486 | 2026-12-04 |  |  |  | 0/1 |  |
 
 ## Profile: full
 
@@ -42,6 +42,8 @@ Every minute is a game minute from the eval's start. "pass" = passes / evals.
 
 | started | scenario | where | profile | batch | status | pass | to target | end rates /min | dead min | failed-goal min | $ |
 |---|---|---|---|---|---|---|---|---|---|---|---|
+| 2026-12-06T06:55 | blue-holds | late-f828 | rules | far-4 @ 7a27e55 | done | no | 48.1 | red 8.5, green 4.8, blue 7.4, purple 1, plastic-bar 70.6 | green 14.6, purple 39.9 | 3.0 | 0.0 |
+| 2026-12-06T06:52 | blue-holds | late-f757 | rules | far-4 @ 7a27e55 | done | no |  | red 4.5, green 2.6, blue 2.7, purple 0, plastic-bar 32 |  | 26.7 | 0.0 |
 | 2026-12-06T05:21 | blue-holds | blue-f315 | rules | far-3 @ 9feba55 | done | yes | 30.5 | red 19.1, green 15.1, blue 10.1, plastic-bar 30.4 |  | 3.1 | 0.0 |
 | 2026-12-06T05:20 | blue-holds | blue-f828 | rules | far-3 @ 9feba55 | done | yes | 33.9 | red 11.5, green 10.8, blue 15.7, purple 1.6, plastic-bar 90 |  | 6.0 | 0.0 |
 | 2026-12-06T03:47 | blue-holds | late-f757 | rules | far-3 @ 9feba55 | done | no |  | red 4.2, green 1.5, blue 1.6, purple 0.1, plastic-bar 19.6 | purple 28.3 | 6.8 | 0.0 |
@@ -65,5 +67,3 @@ Every minute is a game minute from the eval's start. "pass" = passes / evals.
 | 2026-12-05T00:38 | blue-chain | plastics-d1de4b | rules | stream-1204 @ a81dc00 | done | no |  | red 0, green 0 | red 199.6, green 185.4 | 86.6 | 0.0 |
 | 2026-12-05T00:37 | green-to-plastic | green-148b5e | rules | stream-1204 @ a81dc00 | done | no |  | red 0, green 0 | red 65.2, green 82.1 | 15.7 | 0.0 |
 | 2026-12-05T00:37 | green-to-plastic | green-3682a2 | rules | stream-1204 @ a81dc00 | done | no | 128.9 | red 17.2, green 0, plastic-bar 18.6 | green 162.2 | 25.2 | 0.0 |
-| 2026-12-05T00:37 | green-to-plastic | green-d1de4b | rules | stream-1204 @ a81dc00 | done | no |  | red 0, green 0 | red 209.2, green 200.1 | 15.8 | 0.0 |
-| 2026-12-05T00:36 | red-to-green | red-3682a2 | rules | stream-1204 @ a81dc00 | done | no | 74.3 | red 38.5, green 27.4 |  | 3.7 | 0.0 |
