@@ -279,3 +279,15 @@ def test_the_tile_a_bus_line_ends_towards_is_kept_free():
     scan, w, z, seg = fresh_zones()
     ends = zones.line_ends(seg.bus)
     assert ends and ends <= z.bus_tiles and not ends & {t for e in seg.bus.entities for t in e.tiles}
+
+
+def test_a_new_segments_head_inputs_go_ahead_of_the_trunks_that_wait_on_them():
+    """Eval yellow-2 (late-f315): segment 5's battery, processing-unit and electric-engine workshops were queued at
+    the back, behind the head's trunks of those items, and still waited 60 game min later."""
+    scan, w, z, seg = fresh_zones()
+    crew = bus_crew(z, Base())
+    crew.urgent[:] = [{"do": "trunk", "site": 9, "item": "battery", "reflex": "zones: the bus head takes plates"},
+                      {"do": "bus", "segment": 1, "reflex": "zones: segment 1 opened"}]
+    note = zones.propose_inputs(crew, 1, ["battery"])
+    assert "battery queued" in note
+    assert crew.urgent[0]["module"] == "workshop" and crew.urgent[0]["item"] == "battery"

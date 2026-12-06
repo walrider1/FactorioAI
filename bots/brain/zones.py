@@ -5368,11 +5368,9 @@ def propose_inputs(crew, n: int, items) -> str:
         per_min = max(10.0, round(float(want.get(item, 0.0)) * 60, 1))
         why = f"zones: segment {n}'s head takes {item} and nothing makes it yet"
         goal = input_goal(item, per_min, why, crew)
-        try:
-            from .agenda import agenda_of
-            ok, _ = agenda_of(crew).propose(crew, goal, who="zones")
-        except Exception:  # noqa: BLE001
-            ok = False
+        # first in line after the rule floor, like the head's trunks, which wait on it: at the back, late-f315's
+        # battery, processing-unit and electric-engine workshops still waited 60 game min later (eval yellow-2)
+        ok = _propose_front(crew, goal)
         out.append(f"{item} {'queued' if ok else 'not queued'}")
     return "head inputs: " + ", ".join(out)
 

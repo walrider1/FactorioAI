@@ -534,3 +534,28 @@ def test_gas_a_refinery_burns_into_solid_fuel_is_spare():
     ws.designs.clear()
     d2 = ws._design(w, base, {"item": "sulfur", "per_minute": 6.5})
     assert [c["recipe"] for c in d2["cells"]] == ["sulfur"] and "crude-oil" not in d2["plan"].fluids
+
+
+@needs_catalog
+def test_a_workshop_short_of_a_few_pipes_stands_with_gaps_for_repair():
+    """Eval yellow-2 (yellow-stream): a battery workshop of 131 buildings was given up as "mostly failed" over
+    one refused pipe of its long water line. Refused pipes are gaps a repair lays; the workshop stands."""
+    from brain.modules import BuildError
+    from brain.workshop import Workshop
+    kn = _kn()
+    w, base = FakeWorld(kn), PumpBase()
+    ws = Workshop()
+    ws.spare = lambda b, f=None, w=None: {"sulfur": 100.0}
+    d = ws._design(w, base, {"item": "battery", "per_minute": 4})
+    water = [s[1] for s in d["routes"]["water"] if s[0] == "pipe"]
+    refuse = set(water[:5])                     # more than a third of the cells' 14 buildings
+    assert len(refuse) * 3 > sum(len(c["entities"]) for c in d["cells"])
+
+    def place(name, x, y, dd, tiles):
+        if name == "pipe" and set(tiles) & refuse:
+            raise BuildError("cannot_place")
+    w.place, w.near = place, lambda *a: None
+    w.act = lambda a: {"ok": True}
+    w.run = type("Run", (), {"place": staticmethod(lambda *a: {"ok": True})})()
+    site = ws.build(w, base, {"item": "battery", "per_minute": 4})
+    assert {tuple(g[2]) for g in site.params["pipe_gaps"]} == refuse

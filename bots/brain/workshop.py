@@ -1179,7 +1179,12 @@ class Workshop(Module):
         site.note = (f"{len(site.cells)} cells, {sum(1 for _ in design['routes'])} fluid nets, "
                      f"~{design['power_kw'] / 1000:.1f} MW at full work" + (f"; {len(failed)} failed: {failed[0]}" if failed else ""))
         self.designs.clear()
-        if failed and len(failed) * 3 > sum(len(c["entities"]) for c in design["cells"]):
+        # weighed against all it placed: pipes and poles the game refused are gaps a repair lays. Eval yellow-2
+        # (yellow-stream): a battery workshop of 131 buildings, its 200-tile water line short of one pipe, was
+        # given up as "mostly failed" against its 14 cell buildings
+        tried = sum(len(c["entities"]) for c in design["cells"]) + sum(len(s) for s in design["routes"].values()) \
+            + len(design.get("spine", [])) + len(design["edge_poles"])
+        if failed and len(failed) * 3 > tried:
             raise BuildError(f"workshop mostly failed: {failed[0]}")
         w.log(f"[workshop] {plan.summary()[:300]}")
         return site
