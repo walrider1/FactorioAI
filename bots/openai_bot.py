@@ -76,13 +76,17 @@ PRICES: dict[str, tuple[float, float, float]] = {
     "claude-haiku-5-5": (0.10, 0.01, 0.50),
     "claude-fable-5-2": (8.00, 0.20, 40.00),
 }
+# models priced by prompt length: (prompt tokens, price multiplier past them). Haiku 5.5 over 100k: 5x on everything
+LONG_PROMPT = {"claude-haiku-5-5": (100_000, 5.0)}
 
 
 def cost_usd(model: str, prompt: int, cached: int, completion: int) -> float | None:
     price = PRICES.get(model)
     if price is None:
         return None
-    return ((prompt - cached) * price[0] + cached * price[1] + completion * price[2]) / 1e6
+    tier = LONG_PROMPT.get(model)       # a whole request past the threshold pays the higher prices (pricing page)
+    mult = tier[1] if tier and prompt > tier[0] else 1.0
+    return mult * ((prompt - cached) * price[0] + cached * price[1] + completion * price[2]) / 1e6
 
 
 START = "The run has started. Begin."

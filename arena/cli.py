@@ -598,8 +598,11 @@ CLAUDE_MODEL = "claude-opus-5-5"
 # bill ($0.05 a call, ~$2.80 an hour in run 20261130-150303); the user chose Haiku, Sonnet if Haiku proves too weak
 CLAUDE_FAST = "claude-haiku-5-5"
 # the strategist: the build order, every few game minutes. On Opus it became the biggest cost ($0.19 a call, run
-# 20261130-150303, its report grown with the floorplan, bottleneck and mine views); the user chose Sonnet
-CLAUDE_PLANNER = "claude-sonnet-5-5"
+# 20261130-150303, its report grown with the floorplan, bottleneck and mine views); the user chose Sonnet. Haiku since
+# 2026-12-06 (the user left it to me if it works as well): on the 12-04 stream saves m718 and m746 its plans matched
+# Sonnet's, and at m746 it queued the rocket-silo research Sonnet missed. The overseer, which has the last word, stays
+# on Opus: Sonnet there missed that research had stopped
+CLAUDE_PLANNER = "claude-haiku-5-5"
 
 
 def _claude_defaults(args) -> None:

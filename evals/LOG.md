@@ -27,8 +27,16 @@ The base is sent again past 6 calls, 50 minutes or changes over 45% of the repor
   gone idle at 746.
 - Estimate: about 40% less decider input per cycle (a 1-hour cache write costs 2x input). Not measured over a game.
 
-Not changed, the user's call (estimates from 12-04): overseer on Sonnet (about $0.9 a game hour less, the biggest
-quality risk); overseer every 15 game minutes instead of 10; strategist on Haiku.
+**Models (the user left it to me, only if a cheaper one works as well).** Same two stream reports, one call per decider
+($0.59):
+- Overseer, Opus against Sonnet. At m746 Opus saw that research had stopped (empty queue, only rocket-silo left) and
+  ordered rocket-silo. Sonnet read the same report as "research is on rocket-silo" and gave no orders. At m718 Opus
+  renewed bans on a coal outpost that had failed again and again; Sonnet gave nothing. **Opus stays.**
+- Strategist, Sonnet against Haiku. At m746 Haiku queued rocket-silo, which Sonnet missed. At m718 Haiku's plan was
+  sound, and it saw what was already queued. **Haiku now** (arena/cli.py CLAUDE_PLANNER), about a tenth of the price.
+  Haiku prompts past 100k tokens pay 5x: the cost code knows that now. The strategist's report is about 60k.
+- Checks: unchanged. The overseer picks its own next look within 5-30 game minutes, and the assessor (Haiku) cost $0.36
+  on 12-04.
 
 ## 2026-12-05: evals on the stream code (label `stream-1204`, commit a81dc00, profile rules)
 

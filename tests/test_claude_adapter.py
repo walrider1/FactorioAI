@@ -89,8 +89,15 @@ def test_the_provider_switch_fills_every_decider_model(monkeypatch):
     cli._claude_defaults(args)
     assert args.provider == "anthropic"
     assert {args.overseer_model, args.designer_model, args.fixer_model} == {"claude-opus-5-5"}
-    assert args.model == "claude-sonnet-5-5"
+    assert args.model == "claude-haiku-5-5"            # the strategist (Sonnet until 2026-12-06)
     assert args.assessor_model == "claude-haiku-5-5"
+
+
+def test_haiku_prompts_past_100k_pay_the_higher_prices():
+    import openai_bot
+    assert openai_bot.cost_usd("claude-haiku-5-5", 50_000, 0, 1000) == (50_000 * 0.10 + 1000 * 0.50) / 1e6
+    assert openai_bot.cost_usd("claude-haiku-5-5", 120_000, 0, 0) == 5 * 120_000 * 0.10 / 1e6
+    assert openai_bot.cost_usd("claude-opus-5-5", 120_000, 0, 0) == 120_000 * 4.0 / 1e6
 
 
 def test_every_call_is_logged_with_its_tokens(_usage_log):
