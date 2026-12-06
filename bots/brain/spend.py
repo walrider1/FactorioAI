@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 import time
 from datetime import date
 from pathlib import Path
@@ -60,9 +61,29 @@ class DailySpend:
         self.carried = 0.0          # this session's spend already booked on earlier days
         self.last = 0.0
         self.mode = "normal"
+        self._lock = threading.Lock()
+
+    def keep_booking(self, cost, every: float = 30.0) -> threading.Thread:
+        """Book cost() every `every` seconds from a daemon thread, whatever the main loop is doing. The main loop
+        books only between goals: on 2026-12-04, $4.6 of $14.3 was spent during long goals of sessions that were
+        then restarted, and never reached the ledger."""
+        def loop() -> None:
+            while True:
+                time.sleep(every)
+                try:
+                    self.update(cost())
+                except Exception:  # noqa: BLE001 - the ledger never stops a run
+                    pass
+        t = threading.Thread(target=loop, name="ai-spend-ledger", daemon=True)
+        t.start()
+        return t
 
     def update(self, session_cost: float, today: str | None = None) -> str:
         """Book this session's running cost (it only grows) and return the day's mode."""
+        with self._lock:
+            return self._update(session_cost, today)
+
+    def _update(self, session_cost: float, today: str | None = None) -> str:
         today = today or date.today().isoformat()
         session_cost = max(float(session_cost or 0.0), self.last)
         if today != self.day:                       # past midnight: what was spent so far stays yesterday's

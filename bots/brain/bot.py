@@ -300,6 +300,9 @@ def play(run: Run, client: ArenaClient, task: dict, strategist=None, log=print, 
         ai_parts = {"strategist": strategist, "overseer": overseer, "assessor": assessor, "fixer": fixer,
                     "designer": designer, "chiplets": chiplets}
         day_state = {"mode": "normal", "t": 0.0}
+        if any(o is not None for o in ai_parts.values()):
+            day.keep_booking(lambda: sum(float(getattr(o, "cost_usd", 0.0) or 0.0)
+                                         for o in ai_parts.values() if o is not None))
 
         def day_check() -> None:
             """Book this session's AI spend in the day's ledger; slow the expensive parts down near the cap and
