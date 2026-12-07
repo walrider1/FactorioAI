@@ -100,7 +100,7 @@ Every item below has a unit test that fails without it. No eval or game was run 
 | 1d | not started | | first for the next day |
 | 2a | done | `dfcba79` | a fed link whose belt carries none of its item for 20 min while its site starves is relinked |
 | 2b, 2c | done | main `a1b7575` | |
-| 3a | agent working | | |
+| 3a | done | `f7dac2a` | circuits, cables and gears for a kit come out of a circuit or gear factory's machines when it is backed up (full output), before any hand crafting. Run 1204 hand-crafted ~6,700 circuits and ~11,000 cables while its circuit factories stood full |
 | 3b | no change needed | | `solar-panel` is already a mall item |
 | 3c | part done | `b802f30` | the overlay's time split; per-goal walking is not done |
 | 4a | done | `dd4698f` | steam tries up to 5 waters within 300 tiles, not the 2 nearest |
