@@ -309,9 +309,13 @@ class Workshop(Module):
         if d.nets.tiles("crude-oil") or getattr(getattr(w, "kn", None), "ports", None) is None:
             return True, ""                          # (no catalog to read ports from, stub worlds: as before)
         terms = self._pumpjack_ports(w, base, d)
+        if not terms:                                # every output feeds a floor: branch off a floor's line
+            terms = self._branch_ports(w, d)
+        branch = set(terms) - set(self._pumpjack_ports(w, base, d))
         if not terms:
             return False, ("no pumpjack's crude output can take a pipe (each one feeds another floor, or its "
-                           "output tile is built on or reserved land)")
+                           "output tile is built on or reserved land), and no other floor's crude line has a free "
+                           "side to branch from")
         self._survey_line(w, d, terms)
         x0, y0, x1, y1 = d.box()
         c = ((x0 + x1) / 2, (y0 + y1) / 2)
@@ -324,7 +328,7 @@ class Workshop(Module):
         # the nearest output, and the nearest of another field (outputs of one field share their way)
         tries = [near[0]] + [t for t in near[1:] if math.dist(t, near[0]) > 24][:1]
         for t in tries:                              # the router's moves (pipes, undergrounds) as a cheap flood
-            if reachable(t, goals, lambda q: q not in taken and ok(q), margin=40):
+            if reachable(t, goals, lambda q: q not in taken and (ok(q) or q in branch), margin=40):
                 return True, ""
         return False, (f"no pipe route for crude oil from the pumpjacks (nearest output at {near[0]}, "
                        f"{round(math.dist(near[0], c))} tiles from floor {d.idx}) to that floor: water, cliffs, "
@@ -777,10 +781,11 @@ class Workshop(Module):
         water_pump = None
         for fl in fluids:
             terminals: list[Tile] = []
+            branch: set[Tile] = set()                  # a branch off another floor's line: its first tile is a lane
             ok = ground(fl)
 
-            def free_tile(t: Tile, ok=ok) -> bool:
-                return t not in planned and t not in later and ok(t)
+            def free_tile(t: Tile, ok=ok, branch=branch) -> bool:
+                return t not in planned and t not in later and (ok(t) or t in branch)
             if fl == "water" and not d.nets.tiles("water"):
                 water_pump = self._water_spot(w, d, planned)
                 if water_pump is None:
@@ -790,6 +795,9 @@ class Workshop(Module):
             if fl == "crude-oil":
                 for t in self._pumpjack_ports(w, base, d, rotate):
                     terminals.append(t)
+                if not terminals and not d.nets.tiles("crude-oil"):
+                    branch.update(self._branch_ports(w, d)[:1])  # one line, off the nearest other floor's crude
+                    terminals += sorted(branch)
                 if not any(pt["fluid"] == fl for c in cells for pt in c["ports"]):
                     # only joining spare pumpjacks for a refinery's headroom: nearby ones, never a long new line
                     bx0, by0, bx1, by1 = d.box()
@@ -1058,6 +1066,58 @@ class Workshop(Module):
 
     def _pumpjack_ports(self, w: FreeWorld, base, d: District, rotate: dict | None = None) -> list[Tile]:
         return self._jack_ports(w, base, d.pumpjacks_joined, rotate)
+
+    def _branch_ports(self, w: FreeWorld, d: District, limit: int = 40) -> list[Tile]:
+        """Free tiles beside another floor's crude line, outside every floor, where a new floor's line may branch
+        off: a pumpjack whose output tile already carries a floor's line takes no second pipe there. Stream 1204: the
+        one pumpjack fed floors 0 and 1, so every new floor beside the oil was refused ("no pumpjack's crude output
+        can take a pipe") and the electric-engine workshop, the last link to yellow science, was never built. Only
+        plain pipes branch (a pipe-to-ground joins on its open side only), and no tile beside the branch carries
+        another fluid or a port of one. Nearest to the floor first."""
+        ok = self._branch_free(w)
+        boxes = [f.box() for f in self.floors] + [d.box()]
+        inside = lambda t: any(x0 <= t[0] <= x1 and y0 <= t[1] <= y1 for x0, y0, x1, y1 in boxes)
+        other: dict[Tile, str] = {}
+        for f in self.floors:
+            if f is d:
+                continue
+            other.update({t: fl for t, (fl, _) in f.nets.ptg.items()})
+            other.update({t: fl or "-" for t, fl in f.nets.reserved.items()})
+            other.update(f.nets.lanes)
+            other.update(f.nets.pipe)
+        out = set()
+        for t, fl in other.items():
+            if fl != "crude-oil" or inside(t) or not any(t in f.nets.pipe for f in self.floors if f is not d):
+                continue
+            for dx, dy in ((0, -1), (1, 0), (0, 1), (-1, 0)):
+                q = (t[0] + dx, t[1] + dy)
+                if q in other or inside(q) or not ok(q):
+                    continue
+                if any(other.get((q[0] + a, q[1] + b), "crude-oil") != "crude-oil"
+                       for a, b in ((0, -1), (1, 0), (0, 1), (-1, 0))):
+                    continue
+                out.add(q)
+        x0, y0, x1, y1 = d.box()
+        c = ((x0 + x1) / 2, (y0 + y1) / 2)
+        return sorted(out, key=lambda q: math.dist(q, c))[:limit]
+
+    @staticmethod
+    def _branch_free(w):
+        """Where a branch off another floor's crude line may start: free for a crude pipe, or a lane (a margin
+        kept for belts) on free ground. The margin ring around a floor's own crude line is a lane, so without
+        this no tile beside the line could take a branch (stream 1204: every side of floor 1's line was its
+        workshop's margin). One pipe beside a pipe line takes no more of a belt's way than the line does."""
+        ok = pipe_free_fn(w, "crude-oil")
+        z = getattr(w, "zones", None)
+        lanes = getattr(w, "lanes", None) or set()
+        ground = getattr(w, "_free_ground", None)
+
+        def free(q) -> bool:
+            if ok(q):
+                return True
+            return (q in lanes and ground is not None and not w.blocked(q) and q not in w.keepout
+                    and not (z is not None and hasattr(z, "blocks") and z.blocks({q})) and ground({q}, True))
+        return free
 
     TURNS = ("north", "east", "south", "west")
 
