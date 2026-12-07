@@ -514,6 +514,44 @@ def test_gas_a_refinery_burns_into_solid_fuel_is_spare():
 
 
 @needs_catalog
+def test_a_new_floor_branches_off_another_floors_crude_line_through_its_margin():
+    """Stream 1204: the one pumpjack fed floors 0 and 1, so a new floor beside the oil was refused ("no pumpjack's
+    crude output can take a pipe") and the electric-engine workshop, the last link to yellow science, was never
+    built. Every tile beside floor 1's crude line was that workshop's margin (a lane), so no branch could start.
+    A branch now starts on such a margin tile, and the new floor is reached."""
+    from brain.workshop import District, Workshop
+    kn = _kn()
+
+    class LaneWorld(FakeWorld):
+        def _free_ground(self, tiles, need_seen=True):
+            return FakeWorld.free(self, tiles, need_seen)
+
+        def free(self, tiles, need_seen=True):
+            return not any(t in self.lanes for t in tiles) and self._free_ground(tiles, need_seen)
+
+    w, base = LaneWorld(kn), PumpBase()
+    ws = Workshop()
+    old = District(-50, 40, 2, 1)
+    old.pumpjacks_joined.add((40.5, -40.5))
+    line = [(41, y) for y in range(-56, -42)]                 # from the pumpjack's output north
+    for t in line:
+        old.nets.pipe[t] = "crude-oil"
+    w.used |= set(line) | {(x, y) for x in (39, 40, 41) for y in (-42, -41, -40)}    # and the pumpjack
+    ws.floors.append(old)
+    w.lanes = {(x, y) for x in (40, 41, 42) for y in range(-57, -42)} - w.used    # the workshop's margin
+    new = District(-40, -50, 2, 1)
+    new.idx = 1
+    ws.floors.append(new)
+    assert not ws._pumpjack_ports(w, base, new)              # the pumpjack feeds the old floor
+    ports = ws._branch_ports(w, new)
+    assert ports and set(ports) <= w.lanes                   # beside the line, on its margin
+    assert all(any(math.dist(p, t) == 1 for t in line) for p in ports)
+    assert ws._crude_reach(w, base, new) == (True, "")
+    w.used |= w.lanes                                        # built on: no branch
+    assert not ws._branch_ports(w, new) and not ws._crude_reach(w, base, new)[0]
+
+
+@needs_catalog
 def test_a_cell_whose_crude_port_is_boxed_in_goes_on_another_floor(monkeypatch):
     """Stream 1204, minute 1110 on: the yellow chain's workshops placed their crude cell in the same boxed-in slot of
     a crowded floor every try ("no pipe route for crude-oil ... the floor is too crowded there") and failed each
