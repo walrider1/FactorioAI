@@ -5410,7 +5410,17 @@ class Crew:
     def _dry_links(self, root) -> list[dict]:
         """The belts that started at a gone source and have no new one yet, joined before their first tap."""
         return [ln for ln in self._gone_chain(root) if tuple(ln["source"]) == tuple(root)
-                and not any(q.get("boost_into") is ln and self._before_taps(q["port"], ln) for q in self.links)]
+                and not any(q.get("boost_into") is ln and self._feeds(q) and self._before_taps(q["port"], ln)
+                            for q in self.links)]
+
+    def _feeds(self, q: dict, depth: int = 0) -> bool:
+        """Does a belt fed into another's side still get items? Not once its own source came down and its inserter
+        came up with it, unless a new source was fed into it in turn. Stream 1204: the two stone chests fed into the
+        bus's stone belt went with their mine, the belt still counted as spliced, ran dry, and purple science stopped
+        with 16,000 stone standing in the new mine's chests."""
+        if not q.get("ins_removed"):
+            return True
+        return depth < 5 and any(h.get("boost_into") is q and self._feeds(h, depth + 1) for h in self.links)
 
     def _before_taps(self, port: dict, ln: dict) -> bool:
         """Does a belt that joins link ln from this port join it before anything taps it? What joins a belt whose

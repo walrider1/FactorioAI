@@ -109,6 +109,28 @@ def test_a_replaced_mine_feeds_the_old_belts_and_no_consumer_is_touched():
     assert crew.expire_gone() == [] and ln in crew.links                  # spliced: stays for good
 
 
+def test_a_feed_whose_own_source_came_down_no_longer_splices_the_belt():
+    """Stream 1204: the stone chests fed into the bus's stone belt went with their mine; the belt still counted as
+    spliced, so nothing new was fed in and it stood empty while the new mine's chests filled."""
+    crew, w, _ = _crew()
+    fac = crew.base.add(Site("factory", {"item": "iron-gear-wheel", "per_minute": 10}, (30, 0)))
+    ln = _link(crew, (0.5, 0.5), fac.id, "iron-plate", _row(2, 25, 0), per=15.0)
+    feed = _link(crew, (5.5, 8.5), fac.id, "iron-plate", [("belt", (5, 7), "north"), ("belt", (5, 6), "north"),
+                                                          ("belt", (5, 1), "north")], boost_into=ln,
+                 boost_of=(0.5, 0.5))
+    crew.gone_roots()[(0.5, 0.5)] = 0.0
+    assert crew.spliced((0.5, 0.5))
+    feed["ins_removed"] = True                       # its mine came down: its inserter came up with it
+    assert not crew.spliced((0.5, 0.5)) and crew._dry_links((0.5, 0.5)) == [ln]
+    again = _link(crew, (9.5, 8.5), fac.id, "iron-plate", [("belt", (9, 7), "north"), ("belt", (9, 6), "north"),
+                                                           ("belt", (9, 1), "north")], boost_into=feed)
+    assert crew.spliced((0.5, 0.5))                  # a new source fed into the dead feed in turn
+    again["ins_removed"] = True
+    crew._minute = lambda: crew.SPLICE_WAIT_MIN + 1
+    notes = crew.expire_gone()
+    assert notes and "taken up" in notes[0] and ln not in crew.links and feed not in crew.links
+
+
 def test_a_source_that_joins_past_the_dry_ports_is_moved_before_them():
     """Map 828074920: the coal belts balanced on paper, the chests fed in past the taps stood full, and 37 furnaces
     had no fuel."""
