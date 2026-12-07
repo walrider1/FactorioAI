@@ -121,3 +121,21 @@ def test_the_factory_page_has_mined_smelted_parts_and_oil_and_power(tmp_path):
     assert round(rows["crude-oil"]["now"]) == 1200
     assert [r["group"] for r in v["factory"]] == ["mining", "parts", "oil"]
     assert v["power_mw"] == 3.5
+
+def test_time_split_caps_and_groups(tmp_path):
+    """Each action owns the time to the next one (at most 30 s), grouped by kind, over the last 30 real minutes."""
+    def act(t, kind):
+        return row({"seq": 1, "t": t, "request_id": "ab12", "action": {"type": kind, "x": 1}, "ok": True})
+    f = tmp_path / "actions.jsonl"
+    old = act(0.0, "craft")                              # older than 30 min before the newest action: left out
+    f.write_bytes((old + act(3000.0, "move") + act(3020.0, "craft") + act(3100.0, "place") + act(3105.0, "rotate")
+                   + act(3110.0, "observe") + act(3115.0, "research")).encode())
+    p = Production(f).update(wall=0)
+    # move 20 s, craft 80 s capped to 30, place + rotate 10 building, observe 5; the newest (research) has no end yet
+    assert p.view()["time_split"] == [{"what": "handcrafting", "share": 0.462}, {"what": "walking", "share": 0.308},
+                                      {"what": "building", "share": 0.154}, {"what": "looking", "share": 0.077}]
+    with open(f, "ab") as fh:                            # read on: research gets its 5 s, take is moving items
+        fh.write((act(3120.0, "take") + act(3125.0, "stats")).encode())
+    split = {r["what"]: r["share"] for r in p.update(wall=100).view()["time_split"]}
+    assert split == {"handcrafting": 0.4, "walking": 0.267, "building": 0.133, "looking": 0.067, "other": 0.067,
+                     "moving items": 0.067}
