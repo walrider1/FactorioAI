@@ -433,6 +433,31 @@ FACTORY = (("mining", (("iron-ore", "iron ore"), ("copper-ore", "copper ore"), (
            ("oil", (("crude-oil", "crude oil"), ("petroleum-gas", "petroleum gas"), ("plastic-bar", "plastic"),
                     ("sulfur", "sulfur"), ("lubricant", "lubricant"), ("sulfuric-acid", "sulfuric acid"))))
 _TRACKED = tuple(i for i, _ in SCIENCE) + tuple(i for _, rows in FACTORY for i, _ in rows)
+# Where the bot's time goes (stream chat asked): each action owns the wall time until the next one, at most SPLIT_CAP s,
+# over the last SPLIT_MINUTES real minutes, by kind. The same reads as the science feed this: no extra pass on the log.
+SPLIT_MINUTES = 30.0
+SPLIT_CAP = 30.0
+SPLIT_KIND = {"move": "walking", "craft": "handcrafting", "place": "building", "rotate": "building",
+              "pickup": "picking up", "observe": "looking", "mine": "mining by hand", "insert": "moving items",
+              "take": "moving items", "transfer": "moving items", "extract": "moving items"}
+_ACT = re.compile(rb'"t":([0-9.]+),.*?"action":\{"type":"([a-z_]+)"')
+
+
+def _act(line: bytes) -> tuple[float, str] | None:
+    m = _ACT.search(line[:300])
+    return (float(m.group(1)), SPLIT_KIND.get(m.group(2).decode(), "other")) if m else None
+
+
+def time_split(acts, minutes: float = SPLIT_MINUTES, cap: float = SPLIT_CAP) -> list[dict]:
+    """[(unix t, kind)] in order -> [{"what", "share"}] over the last `minutes` before the newest action, biggest first
+    (the newest action has no end yet and counts nothing)."""
+    acts = list(acts)
+    tot: dict[str, float] = {}
+    for (t0, what), (t1, _) in zip(acts, acts[1:]):
+        if t0 >= acts[-1][0] - minutes * 60:
+            tot[what] = tot.get(what, 0.0) + min(max(t1 - t0, 0.0), cap)
+    s = sum(tot.values())
+    return sorted(({"what": w, "share": round(v / s, 3)} for w, v in tot.items() if v), key=lambda r: -r["share"])
 
 
 class Production:
@@ -448,6 +473,12 @@ class Production:
         self.lock = threading.Lock()
         self._view: dict | None = None
         self.power_kw: float | None = None   # electricity made at the last reading
+        self.acts: deque = deque()           # (unix t, kind) of every action in the last SPLIT_MINUTES (time_split)
+
+    def _acts(self, acts) -> None:
+        self.acts.extend(a for a in acts if a)
+        while self.acts and self.acts[0][0] < self.acts[-1][0] - SPLIT_MINUTES * 60:
+            self.acts.popleft()
 
     # ------------------------------------------------------------ reading
     def update(self, wall: float | None = None, force: bool = False) -> "Production":
@@ -468,8 +499,10 @@ class Production:
                     end = chunk.rfind(b"\n")
                     if end >= 0:             # a half-written last line waits for the next read
                         self.off += end + 1
-                        for line in chunk[:end].split(b"\n"):
+                        lines = chunk[:end].split(b"\n")
+                        for line in lines:
                             self._line(line)
+                        self._acts(map(_act, lines))
                         self._view = None
             except OSError:
                 pass
@@ -480,6 +513,8 @@ class Production:
         self.samples.clear()
         self.last = {}
         self._view = None
+        self.acts.clear()
+        acts: list = []                      # (t, kind) of every line read, in file order
         lines: list[bytes] = []              # stats lines, in file order
         pos, tail, first_tick, last_tick = size, b"", None, None
         with open(self.path, "rb") as fh:
@@ -496,8 +531,10 @@ class Production:
                 if start > 0:                # the first line began in the chunk before: carry it back to it
                     cut = chunk.find(b"\n")
                     tail, body = (chunk, b"") if cut < 0 else (chunk[:cut], chunk[cut + 1:])
-                got = [ln for ln in body.split(b"\n") if _STATS in ln[:300]]
+                body = body.split(b"\n")
+                got = [ln for ln in body if _STATS in ln[:300]]
                 lines[:0] = got
+                acts[:0] = map(_act, body)
                 if got:
                     first_tick = _tick(got[0])
                     last_tick = _tick(got[-1]) if last_tick is None else last_tick
@@ -508,6 +545,7 @@ class Production:
             self.off = 0
         for ln in lines:
             self._line(ln)
+        self._acts(acts)
 
     def _line(self, line: bytes) -> None:
         if _STATS not in line[:300]:
@@ -604,6 +642,7 @@ class Production:
                        "t": [round(e, 2) for e in ends], "sciences": sci, "factory": fac,
                        "power_mw": None if self.power_kw is None else round(self.power_kw / 1000, 1),
                        "samples": len(self.samples)}
+            out["time_split"] = time_split(self.acts)
             self._view = out
             return out
 

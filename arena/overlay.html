@@ -269,6 +269,12 @@ body.prod #thoughts { opacity: 0; transform: translateX(-28px); }
 .fr .v { justify-self: end; font: 700 15px/1 var(--f-m); color: var(--ink); }
 .fr .v small { font: 600 10px/1 var(--f-m); color: var(--dim); margin-left: 2px; }
 .fr.idle .n, .fr.idle .v { color: var(--dim); }
+/* where the bot's own time went, last 30 real minutes: one stacked bar and the top four kinds */
+.fr.ts { height: 14px; } .fr .tb { grid-column: 2 / 4; display: flex; height: 8px; background: var(--well); }
+.tl { display: flex; justify-content: space-between; margin-top: 2px; font: 600 11px/1 var(--f-d); letter-spacing: .02em;
+  color: var(--muted); white-space: nowrap; overflow: hidden; }
+.tl i { display: inline-block; width: 7px; height: 7px; margin-right: 4px; background: var(--c); }
+.tl b { color: var(--ink); }
 @media (prefers-reduced-motion: reduce) { *, *::after, *::before { animation: none !important; transition: none !important; } }
 </style>
 </head>
@@ -1502,9 +1508,13 @@ function spark(points, max, c) {
   return `<svg viewBox="0 0 100 16" preserveAspectRatio="none"><polygon points="${area}" fill="${c}" opacity=".16"/>` +
     `<polyline points="${pts.join(" ")}" fill="none" stroke="${c}" stroke-width="1.6" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`;
 }
+const TSPLIT = { walking: "#ff9a1f", handcrafting: "#9b8cf0", looking: "#5fb0e8", building: "#58c45a",
+  "moving items": "#c9a46a", "mining by hand": "#b8c0c8", "picking up": "#e0707a" };
 function drawFactory(P) {
-  const rows = (P && P.factory) || [];
-  let html = "", g = null;
+  const rows = (P && P.factory) || [], ts = (P && P.time_split) || [];
+  let html = ts.length ? `<div class="fr ts"><span class="n">time · 30 min</span><span class="tb">${ts.map(s =>
+    `<i style="flex:${s.share};background:${TSPLIT[s.what] || "#6f6960"}"></i>`).join("")}</span></div><div class="tl">${ts.slice(0, 4).map(s =>
+    `<span><i style="--c:${TSPLIT[s.what] || "#6f6960"}"></i>${s.what} <b>${Math.round(s.share * 100)}%</b></span>`).join("")}</div>` : "", g = null;
   for (const r of rows) {
     const [gname, c] = FGROUP[r.group] || [r.group, "#a8a197"];
     if (r.group !== g) { g = r.group; html += `<div class="fg" style="--gc:${c}">${gname}</div>`; }
@@ -1547,7 +1557,8 @@ function demoProd(k) {                               // a moving graph for ?demo
   const pts = [i => wave(30, i, 3), i => i < 10 ? null : wave(28, i, 4), i => i < 25 ? 0 : wave(12, i, 5), () => 0, () => 0];
   return { minute: t[59], window: 120, t, sciences: SCI.map(([item], j) => { const p = t.map((_, i) => pts[j](i)), q = p.filter(v => v != null);
     return { item, points: p, now: q.length ? q[q.length - 1] : 0, max: Math.max(0, ...q) }; }),
-    power_mw: 3.5, factory: [["iron-ore", "iron ore", "mining", 410], ["copper-ore", "copper ore", "mining", 110], ["coal", "coal", "mining", 109],
+    power_mw: 3.5, time_split: [["walking", .4], ["handcrafting", .19], ["looking", .18], ["building", .09], ["moving items", .06],
+      ["other", .05], ["mining by hand", .03]].map(([what, share]) => ({ what, share })), factory: [["iron-ore", "iron ore", "mining", 410], ["copper-ore", "copper ore", "mining", 110], ["coal", "coal", "mining", 109],
       ["stone", "stone", "mining", 24], ["iron-plate", "iron plate", "smelting", 414], ["copper-plate", "copper plate", "smelting", 120],
       ["steel-plate", "steel", "smelting", 44], ["iron-gear-wheel", "gears", "parts", 52], ["copper-cable", "cable", "parts", 90], ["electronic-circuit", "green circuits", "parts", 61],
       ["advanced-circuit", "red circuits", "parts", 18], ["engine-unit", "engines", "parts", 6], ["crude-oil", "crude oil", "oil", 1180],
