@@ -7544,9 +7544,10 @@ class Crew:
         memo: dict = {}
         for ln in self.links:
             # (a belt fed into a short one lends what its source has left: map 315719412's new coal depot gave 17 of
-            # its 120 a minute to another belt, and the oil block's coal port found no source)
-            if (ln["item"] != item or ln.get("to_site") == getattr(consumer, "id", None) or ln.get("kind") == "trunk"
-                    or self._link_tap_count(ln) >= self.LINK_TAPS):
+            # its 120 a minute to another belt, and the oil block's coal port found no source). A belt into another
+            # port of the same site lends too (stream 1204: workshop 132's second copper port, 9 tiles from the
+            # first one's belt, found no route from the line 220 tiles off and stayed unfed for hours)
+            if (ln["item"] != item or ln.get("kind") == "trunk" or self._link_tap_count(ln) >= self.LINK_TAPS):
                 continue
             root = self._coal_root(ln)                # none: nothing feeds it, or only the port's own belt (a circle)
             if root is None or not self._tap_fits(budget, root, need, item, memo):

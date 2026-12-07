@@ -142,6 +142,10 @@ def restore(data: bytes, crew, world, strategist=None, supervisor=None, watchdog
             setattr(obj, k, v)
     for f in (getattr(crew, "_link_fails", None) or {}).values():
         f["minute"] = -1000.0                          # tried again now: the new code may know a route
+    from .workshop import repick_ports
+    for s in getattr(getattr(crew, "base", None), "sites", None) or []:
+        if s.kind == "workshop":
+            repick_ports(s)
     kn = getattr(world, "kn", None)
     if kn is not None and snap.get("researched") and hasattr(kn, "learn_research"):
         kn.learn_research(snap["researched"])

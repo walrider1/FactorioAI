@@ -544,3 +544,33 @@ def test_a_cell_whose_crude_port_is_boxed_in_goes_on_another_floor(monkeypatch):
     monkeypatch.setattr(ws2, "_place_plan", lambda *a: (_ for _ in ()).throw(BuildError("ran out of free slots")))
     with pytest.raises(BuildError, match="free slots"):
         ws2._design(w, base, {"item": "chemical-science-pack", "per_minute": 10})
+
+
+@needs_catalog
+def test_a_cells_belt_port_takes_what_the_workshop_does_not_make_itself():
+    """Stream 1204: processing-unit workshop 132's cells had belt ports for the cable and circuits its own cells
+    make (no other source had any): unfed for hours, while their iron came only by courier."""
+    from brain.modules import Site
+    from brain.workshop import Workshop, repick_ports
+    kn = _kn()
+    d = Workshop()._design(FakeWorld(kn), PumpBase(), {"item": "processing-unit", "per_minute": 3})
+    made = {it for c in d["cells"] for it in c["item_out"]}
+    ports = {c["recipe"]: c["belt_port"]["item"] for c in d["cells"] if c.get("belt_port")}
+    assert {"copper-cable", "electronic-circuit"} <= made
+    assert not set(ports.values()) & made, ports
+    assert ports["electronic-circuit"] == "iron-plate" and ports["copper-cable"] == "copper-plate"
+    assert "processing-unit" not in ports                # every input made on the floor: the courier carries them
+    # an older save's workshop gets the same ports on restore (a fed port keeps its belt)
+    cable = {"item": "copper-cable", "per_minute": 66.0, "fed": None, "end": (0, 0)}
+    circ = {"item": "electronic-circuit", "per_minute": 66.0, "fed": None, "end": (9, 0)}
+    sulfur = {"item": "sulfur", "per_minute": 1.65, "fed": [1, 2], "end": (18, 0)}
+    site = Site("workshop", {"ports": [cable, circ, sulfur]}, (0, 0))
+    site.cells = [{"item_in": {"iron-plate": 22.0, "copper-cable": 66.0}, "item_out": {"electronic-circuit": 22.0},
+                   "port": cable},
+                  {"item_in": {"electronic-circuit": 66.0, "advanced-circuit": 6.6},
+                   "item_out": {"processing-unit": 3.3}, "port": circ},
+                  {"item_in": {"iron-plate": 0.33, "sulfur": 1.65}, "item_out": {}, "port": sulfur},
+                  {"item_in": {}, "item_out": {"sulfur": 1.65, "copper-cable": 99.0, "advanced-circuit": 6.6}}]
+    repick_ports(site)
+    assert [(p["item"], p["per_minute"]) for p in site.params["ports"]] == [("iron-plate", 22.0), ("sulfur", 1.65)]
+    assert site.cells[1]["port"] is None
