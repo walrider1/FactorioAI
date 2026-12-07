@@ -11,6 +11,9 @@ plan goal. The queues stay (the plan, the urgent fixes, the close-out), but ever
 - a job that just finished is not queued again for DONE_HOLD_MIN;
 - a goal that failed FAIL_HOLD_N times with the same reason is held, whoever asks, until a site is built or
   removed within FAIL_NEAR tiles of it, or FAIL_HOLD_MIN game minutes pass (note_failed, stuck_hold);
+- a goal that failed BACKOFF_N times in a row with one reason is not asked for again by the automatic askers (the
+  rule floor, the floorplan) for BACKOFF_MIN, doubling with each failure more; the AI deciders still see it and may
+  ask (backoff);
 - a relink that found no measurable cause UNKNOWN_RELINKS times for one port is not done again: that port gets
   a second trunk instead (unknown_relink);
 - every decision is recorded with who made it, and every decider sees the same summary (who asked for what,
@@ -35,6 +38,10 @@ FAIL_HOLD_N = 3                # the same goal failing with the same reason this
 FAIL_NEAR = 40.0               # ...until a site is built or removed within these tiles of its site or spot...
 FAIL_HOLD_MIN = 60.0           # ...or these game minutes pass; then it gets one more try
 NEVER_HELD = ("wait", "feed", "act", None)   # fuel by hand changes minute to minute; "act" goals all share one target
+BACKOFF_N = 2                  # failed this often in a row with one reason: the automatic askers stop asking...
+BACKOFF_MIN = 30.0             # ...for these game minutes after its last failure, doubled with each failure more...
+BACKOFF_MAX_MIN = 240.0        # ...up to this; it works, fails another way or its alert reads otherwise: asked again
+AUTO = ("rules", "zones")      # the automatic askers (the AI deciders are not held back: they read the failures)
 REASON_CHARS = 120             # a reason is compared on its first characters (the rest lists alternatives tried)
 UNKNOWN_RELINKS = 2            # relinks of one port that found "no measurable cause" before it gets a second trunk
 REFUSE_WINDOW_MIN = 30.0       # refusals counted over these game minutes...
@@ -119,6 +126,13 @@ def _near(crew, anchor) -> frozenset:
     return frozenset(s.id for s in sites if anchor is None or math.dist(tuple(s.centre[:2]), anchor) <= FAIL_NEAR)
 
 
+def _backoff_left(s: dict, now: float) -> float:
+    """Game minutes the automatic askers still wait on a failure streak (0 or less: they may ask)."""
+    if s["n"] < BACKOFF_N:
+        return 0.0
+    return min(BACKOFF_MAX_MIN, BACKOFF_MIN * 2 ** (s["n"] - BACKOFF_N)) - (now - s["minute"])
+
+
 class Agenda:
     def __init__(self):
         self.history: deque = deque(maxlen=80)    # decisions: minute, who, action, goal, why
@@ -188,6 +202,7 @@ class Agenda:
         self.asked.pop(t, None)
         self._book("fails").pop(t, None)          # it works now: its old failures say nothing any more
         self._book("stuck").pop(t, None)
+        self._book("streak").pop(t, None)
         self.record(minute, who_of(goal), "done", goal)
 
     # ------------------------------------------------------------------ failures that repeat
@@ -203,6 +218,9 @@ class Agenda:
         key = reason_key(msg)
         by = self._book("fails").setdefault(t, {})
         by[key] = by.get(key, 0) + 1
+        s = self._book("streak").get(t)              # failures in a row with this reason (backoff)
+        self._book("streak")[t] = {"reason": key, "n": s["n"] + 1 if s and s["reason"] == key else 1,
+                                   "minute": now_of(crew), "goal": _short(goal), "why": str(msg)[:120]}
         if by[key] < FAIL_HOLD_N or t in self._book("stuck"):
             return None
         now = now_of(crew)
@@ -242,6 +260,26 @@ class Agenda:
             _say(crew, f"[agenda] {h['goal']} may run again: {why}")
             return None
         return f"{h['why']} ({max(1.0, FAIL_HOLD_MIN - (now - h['minute'])):.0f} game min left)"
+
+    def backoff(self, crew, goal: dict, what=None) -> str | None:
+        """Why the automatic askers (AUTO) do not ask for this goal now (None: they may). It failed BACKOFF_N+ times in
+        a row with one reason: they wait BACKOFF_MIN game minutes after its last failure, doubled with each failure
+        more, up to BACKOFF_MAX_MIN. It ends when the goal works (note_done), fails another way, or the alert asking
+        for it reads otherwise (what: its text, numbers taken out). Stream 1204: purges, trunks, a swap and an upgrade
+        that could not work came back every few game minutes for hours, each taking a goal slot."""
+        if not isinstance(goal, dict):
+            return None
+        t = _target(goal)
+        s = self._book("streak").get(t)
+        if s is None or s["n"] < BACKOFF_N:
+            return None
+        if what is not None and s.setdefault("what", reason_key(what)) != reason_key(what):
+            self._book("streak").pop(t, None)        # its situation changed: asked again
+            return None
+        left = _backoff_left(s, now_of(crew))
+        if left <= 0:
+            return None
+        return f"failed {s['n']}x in a row ({s['why'][:100]}): not asked again for {left:.0f} game min"
 
     # ------------------------------------------------------------------ relinks that find nothing wrong
     @staticmethod
@@ -292,6 +330,8 @@ class Agenda:
     def holds(self, crew, goal: dict, who: str) -> str | None:
         """Why this decider may not queue this goal now (None: it may)."""
         why = self.stuck_hold(crew, goal) or self.relink_capped(goal)   # facts about the goal: they hold for all
+        if why is None and who in AUTO:
+            why = self.backoff(crew, goal)
         if why is not None:
             return why
         if who in SAFETY:
@@ -371,6 +411,9 @@ class Agenda:
             "dropped_recently": [f"{t[:90]} by {d[1]} {now - d[0]:.0f} min ago: {d[2][:80]}"
                                  for t, d in self.dropped.items() if now - d[0] < HOLD_DROPPED_MIN][:6],
             "held_after_failing": [f"{h['goal'][:80]}: {h['why'][:120]}" for h in self._book("stuck").values()][:6],
+            # the rule floor and the floorplan stopped asking for these for a while (you still may)
+            "not_reasked_after_failing": [f"{s['goal'][:80]}: failed {s['n']}x in a row ({s['why'][:80]})"
+                                          for s in self._book("streak").values() if _backoff_left(s, now) > 0][:6],
             # refused again and again (any guard): asking unchanged is refused again
             "refused": self.refused(now),
             "dropped_by_new_plan": [f"{d['minute']} {d['goal'][:80]} ({d['where']}): {d['why'][:70]}"

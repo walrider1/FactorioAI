@@ -194,19 +194,21 @@ def _source_foreign(crew, ln: dict) -> dict[str, int]:
     return {k: int(v) for k, v in held.items() if k != ln["item"] and v}
 
 
-def purge(crew, site_id, item: str | None = None) -> str:
+def purge(crew, site_id, item: str | None = None, tap: bool = False) -> str:
     """Find what feeds foreign items into the site's link(s) of this item, stop it, and clean their belts.
     Three ways in: a belt that joins it from the side, another inserter that drops onto it, and the link's own
     source (the belt it taps or the chest it empties holds other items). Cleaning without stopping the cause
     only buys minutes (run 20261121-140755: six purges of site 83's coal belt in an hour; its inserter was
-    lifting copper plates off the line beside the coal belt it was meant to tap)."""
-    lns = [ln for ln in getattr(crew, "links", []) or []
-           if ln.get("to_site") == site_id and (item is None or ln.get("item") == item) and ln.get("steps")]
+    lifting copper plates off the line beside the coal belt it was meant to tap). tap: the alert was for a bus tap
+    (tap_check), which is no belt link: only its tap belts are cleaned."""
+    lns = [ln for ln in getattr(crew, "links", []) or [] if not tap
+           and ln.get("to_site") == site_id and (item is None or ln.get("item") == item) and ln.get("steps")]
     if not lns:
-        tap = purge_taps(crew, site_id, item)
-        if tap:
-            return tap
-        raise BuildError(f"no belt link{' of ' + item if item else ''} into site {site_id}")
+        done = purge_taps(crew, site_id, item)
+        if done:
+            return done
+        raise BuildError(f"no dirty belt on the {item or ''} tap into site {site_id} now" if tap else
+                         f"no belt link{' of ' + item if item else ''} into site {site_id}")
     notes = []
     for ln in lns:
         steps = ln["steps"]
@@ -332,7 +334,7 @@ def tap_check(crew) -> list[dict]:
             alerts.append({"level": "urgent", "key": f"tap-foreign-{site.id}-{pt['item']}", "site": site.id,
                            "what": f"site {site.id} ({site.params.get('item')}) starves beside a full bus: {len(dirty)} "
                                    f"belts of its {pt['item']} tap hold other items, which nothing there takes",
-                           "fix": {"do": "purge", "site": site.id, "item": pt["item"]}})
+                           "fix": {"do": "purge", "site": site.id, "item": pt["item"], "tap": True}})
     return alerts
 
 

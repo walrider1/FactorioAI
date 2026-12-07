@@ -179,11 +179,33 @@ def test_a_bus_tap_clogged_by_other_items_is_found_and_cleaned(monkeypatch):
                     recipe_for=lambda i: i))
     monkeypatch.setattr(purity, "look_belts", lambda c, tiles: {t: belts[t] for t in tiles})
     monkeypatch.setattr(gaps, "_site_belts", lambda s: [((0, y), None) for y in range(5)])
-    assert [a["fix"]["item"] for a in purity.tap_check(crew)] == ["electronic-circuit"]
+    assert [(a["fix"]["item"], a["fix"]["tap"]) for a in purity.tap_check(crew)] == [("electronic-circuit", True)]
     assert purity.purge_taps(crew, 88, "electronic-circuit") and len(done) == 5
     for y in range(5):
         belts[(0, y)]["lanes"] = [{"electronic-circuit": 4}, {"copper-cable": 4}]
     assert purity.tap_check(crew) == []
+
+
+def test_a_tap_alerts_purge_cleans_the_tap_and_never_answers_no_belt_link(monkeypatch):
+    """Stream 1204: "purge site 88 electronic-circuit -> no belt link of electronic-circuit into site 88", again and
+    again: the tap alert's purge went down the link path."""
+    from types import SimpleNamespace as NS
+
+    import pytest
+
+    from brain import purity
+    from brain.world import BuildError
+    crew = NS(links=[{"to_site": 88, "item": "electronic-circuit", "steps": [("belt", (9, 9), "north")]}])
+    cleaned = []
+
+    def taps(c, site, item):
+        cleaned.append((site, item))
+        return "tap cleaned" if site == 88 else ""
+    monkeypatch.setattr(purity, "purge_taps", taps)
+    assert purity.purge(crew, 88, "electronic-circuit", tap=True) == "tap cleaned"   # not the belt link beside it
+    with pytest.raises(BuildError, match="no dirty belt on the electronic-circuit tap into site 77"):
+        purity.purge(crew, 77, "electronic-circuit", tap=True)
+    assert cleaned == [(88, "electronic-circuit"), (77, "electronic-circuit")]
 
 
 def test_a_tap_line_that_dives_under_a_belt_is_followed_past_the_underground(monkeypatch):
