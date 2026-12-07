@@ -92,6 +92,32 @@ def cell_layout(kn, machine: str, recipe: str | None, sx: int, b0: int) -> dict:
     return out
 
 
+def port_item(item_in: dict, made) -> str | None:
+    """What a cell's belt port takes: its biggest input from outside the workshop (coal only when nothing else
+    is), None when the workshop's own cells make every input (the courier carries those between its chests).
+    Stream 1204: processing-unit workshop 132 had belt ports for the cable and circuits its own cells make: no
+    other source had any, so they stayed unfed for hours, the deciders chased a circuit trunk, and its sulfur
+    port took a 287-tile trunk from battery workshop 112, whose own sulfur port took a 254-tile one from 132."""
+    ins = {k: v for k, v in item_in.items() if k not in made}
+    ins = {k: v for k, v in ins.items() if k != "coal"} or ins
+    return max(ins, key=ins.get) if ins else None
+
+
+def repick_ports(site) -> None:
+    """A workshop of an older save: an unfed port for an item its own cells make takes port_item instead (or
+    goes, the courier keeps carrying)."""
+    made = {it for c in site.cells for it in c.get("item_out", {})}
+    for c in site.cells:
+        pt = c.get("port")
+        if pt and not pt.get("fed") and pt.get("item") in made:
+            it = port_item(c.get("item_in", {}), made)
+            if it:
+                pt["item"], pt["per_minute"] = it, c["item_in"][it]
+            else:
+                c["port"] = None
+                site.params["ports"] = [q for q in site.params.get("ports", []) if q is not pt]
+
+
 def spine_poles(sx: int, b0: int) -> list[Tile]:
     """A slot's two poles, on its port row beside the machine: 6 apart, 3 to the next slot's (wire reach 7.5),
     and each covers the inserter, the chest-side columns and the machine edge on its side."""
@@ -704,6 +730,7 @@ class Workshop(Module):
             if src:
                 bx0, by0, bx1, by1 = d.box()
                 anchor = min(src, key=lambda q: math.dist(q, ((bx0 + bx1) / 2, (by0 + by1) / 2)))
+        made = {it for need in plan.cells for it in need.item_out}
         for need in plan.cells:
             for i in range(need.count):
                 if not free:
@@ -723,10 +750,9 @@ class Workshop(Module):
                             "sink": need.sink})
                 bp = lay.get("belt_port")
                 if bp is not None:
-                    ins_ = {k: v for k, v in lay["item_in"].items() if k != "coal"} or lay["item_in"]
-                    if ins_:
-                        bp["item"] = max(ins_, key=ins_.get)
-                        bp["per_minute"] = ins_[bp["item"]]
+                    it = port_item(lay["item_in"], made)
+                    if it:
+                        bp["item"], bp["per_minute"] = it, lay["item_in"][it]
                     else:
                         lay.pop("belt_port")
                 cells.append(lay)

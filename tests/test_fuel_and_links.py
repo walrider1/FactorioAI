@@ -276,8 +276,27 @@ def test_a_new_link_can_tap_a_belt_that_already_carries_the_item():
     crew.links.append({"source": (-1.5, 10.5), "to_site": a.id, "item": "iron-plate", "kind": "item",
                        "port": {}, "steps": steps, "entities": []})
     taps = crew._belt_taps("iron-plate", b)
-    assert len(taps) == 14 and crew._belt_taps("iron-plate", a) == []
+    assert len(taps) == 14
     port = {"item": "iron-plate", "end": [7, 16], "approach": [7, 15], "fed": None}
+    plan = crew._plan_link(port, [], taps, 30, False)
+    assert plan is not None and plan["tap"] is crew.links[0]
+
+
+def test_a_second_port_of_a_site_taps_the_belt_into_its_first():
+    """Stream 1204: workshop 132's second copper port, 9 tiles from the belt into its first one, was offered
+    only taps 220 tiles off (links into the same site were never tapped) and stayed unfed for hours."""
+    w = GridWorld()
+    crew = _link_crew(w)
+    ws = Site("workshop", {"item": "processing-unit"}, (10, 20))
+    crew.base.add(ws)
+    first = {"item": "copper-plate", "end": [1, 11], "approach": [1, 10], "per_minute": 10, "fed": ["x"]}
+    steps = [("belt", (x, 10), "west") for x in range(20, 0, -1)]
+    crew.links.append({"source": (21.5, 10.5), "to_site": ws.id, "item": "copper-plate", "kind": "item",
+                       "port": first, "steps": steps, "entities": []})
+    crew._source_rate = lambda root, item: 120.0
+    taps = crew._belt_taps("copper-plate", ws, 10)
+    assert taps and all(owner is crew.links[0] for _, owner in taps)
+    port = {"item": "copper-plate", "end": [10, 14], "approach": [10, 13], "fed": None, "per_minute": 10}
     plan = crew._plan_link(port, [], taps, 30, False)
     assert plan is not None and plan["tap"] is crew.links[0]
 
