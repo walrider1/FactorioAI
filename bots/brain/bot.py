@@ -40,7 +40,7 @@ from .overseer import carry_over, drop_forbidden, forbidden, note_dropped, same_
 from . import persist, upkeep, zones  # noqa: E402
 from .telemetry import Telemetry  # noqa: E402
 from .watchdog import Watchdog  # noqa: E402
-from .world import BuildError, FreeWorld, Preempted  # noqa: E402
+from .world import BuildError, FreeWorld, Preempted, StopAtSafePoint  # noqa: E402
 
 
 def play(run: Run, client: ArenaClient, task: dict, strategist=None, log=print, replan_minutes: float = 8.0,
@@ -58,7 +58,8 @@ def play(run: Run, client: ArenaClient, task: dict, strategist=None, log=print, 
     in the background from the start, checked before use (None: the hand-made library).
     saver: saver(name) saves the game and the arena session into telemetry_dir/saves (local-run passes it; None:
     no saves). The bot then saves every `autosave_minutes` of game time and when the monitor page asks
-    (control.json: save, or stop = save and end the run), always between goals. resume_from: a save name in
+    (control.json: save, or stop = save and end the run), between goals or at a crew safe point inside a long
+    one (the goal in hand then goes back first on a resume). resume_from: a save name in
     telemetry_dir/saves ("" = the newest) whose bot state to load: the game itself was already loaded by the
     arena (local-run --resume).
     overseer: an overseer.Overseer: every few game minutes a deep-thinking model reads everything and gives
@@ -184,11 +185,13 @@ def play(run: Run, client: ArenaClient, task: dict, strategist=None, log=print, 
         return name if persist.save_point(saver, saves_dir, name, state, summary, tel=tel, log=log) else None
 
     def inside_save(why: str = "") -> str | None:
-        """The crew's safe point inside a long goal: the same autosave, when autosave_minutes have passed."""
-        if not autosave_due(saver, autosave_minutes, world.now_tick(), last_save_tick):
-            return None
-        log(f"[bot] autosave inside {_short((crew.current or {}).get('goal') or {})}: {why}"[:240])
-        return save_point("auto")
+        """The crew's safe point inside a long goal: a save or stop the monitor page asked for, else the same
+        autosave when autosave_minutes have passed. A stop that saved raises StopAtSafePoint (take_save)."""
+        asked = persist.take_request(telemetry_dir) if telemetry_dir else None
+        due = autosave_due(saver, autosave_minutes, world.now_tick(), last_save_tick)
+        if asked or due:
+            log(f"[bot] {asked or 'autosave'} inside {_short((crew.current or {}).get('goal') or {})}: {why}"[:240])
+        return take_save(asked, due, save_point, crew.foreman.note)
     crew.safe_point_hook = inside_save
     if resume_from is not None and saves_dir is not None:     # carry on where a saved run stopped
         got = persist.read(saves_dir, resume_from or None)
@@ -339,14 +342,12 @@ def play(run: Run, client: ArenaClient, task: dict, strategist=None, log=print, 
             world.enter("take-goal")
             asked = persist.take_request(telemetry_dir) if telemetry_dir else None
             due = autosave_due(saver, autosave_minutes, world.now_tick(), last_save_tick)
-            if asked or due:
-                saved = save_point("stop" if asked == "stop" else "manual" if asked else "auto")
-                if asked == "stop":
-                    if saved:
-                        stop_requested = True
-                        log(f"[bot] stopping as asked: carry on later from save {saved}")
-                        break
-                    crew.foreman.note("stop asked, but the save failed: playing on")
+            try:
+                take_save(asked, due, save_point, crew.foreman.note)
+            except StopAtSafePoint as stop:
+                stop_requested = True
+                log(f"[bot] stopping as asked: carry on later from save {stop}")
+                break
             try:
                 day_check()
             except Exception as exc:  # noqa: BLE001 - the ledger never stops a run
@@ -475,6 +476,10 @@ def play(run: Run, client: ArenaClient, task: dict, strategist=None, log=print, 
             try:
                 msg, ok = crew.run_goal(goal), True
                 fails_in_row = 0
+            except StopAtSafePoint as stop:             # saved at a safe point inside it: no result, no failure,
+                stop_requested = True                   # no retry; the save puts it back first on a resume
+                log(f"[bot] stopping as asked inside {_short(goal)}: carry on later from save {stop}")
+                break
             except Preempted as exc:                    # something more urgent: do it, then carry on with this
                 msg, ok, paused = f"paused for: {exc}", True, True
                 if crew.drop_current:                   # the overseer or the stall guard: not again
@@ -679,6 +684,20 @@ def play(run: Run, client: ArenaClient, task: dict, strategist=None, log=print, 
 def autosave_due(saver, autosave_minutes, now_tick: float, last_save_tick: float) -> bool:
     """A save is due: saving is on and autosave_minutes of game time passed since the last one (or its try)."""
     return bool(saver is not None and autosave_minutes and now_tick - last_save_tick >= autosave_minutes * 3600)
+
+
+def take_save(asked: str | None, due: bool, save_point, note) -> str | None:
+    """A save between goals or at a safe point inside one: the monitor page's request (asked: "save" or "stop",
+    taken once by persist.take_request), else the autosave when due. A stop whose save was made raises
+    StopAtSafePoint(save name): the run ends there. A stop whose save failed plays on. Returns the save's name."""
+    if not asked and not due:
+        return None
+    saved = save_point("stop" if asked == "stop" else "manual" if asked else "auto")
+    if asked == "stop":
+        if saved:
+            raise StopAtSafePoint(saved)
+        note("stop asked, but the save failed: playing on")
+    return saved
 
 
 def spent_budgets(parts: dict) -> list[str]:

@@ -33,6 +33,12 @@ def _same_patch(a: list, b: list) -> bool:
 class Preempted(Exception):
     """The supervisor paused the goal in hand at a safe point (something more urgent came up); it resumes later.
     Not a BuildError: upkeep code that swallows build failures must let this through."""
+
+
+class StopAtSafePoint(BaseException):
+    """A stop the operator asked for (control.json "stop"), taken at a safe point inside a goal once its save was
+    made (bot.take_save): the goal unwinds and the run ends as a stop between goals does. A BaseException, so no
+    `except Exception` on the way (the safe point's own, upkeep's) swallows it; finally blocks still run."""
 Tile = tuple[int, int]
 PICK_REACH = 0.3               # a pickup aimed this near a building takes the building, not the tree
 HAND_MINE_TICKS = 120          # mining time 1 at hand-mining speed 0.5: two seconds an ore
