@@ -7,6 +7,7 @@ Every minute is a game minute from the eval's start. "pass" = passes / evals.
 
 | batch (label @ commit) | date | boot | red-to-green | green-to-plastic | blue-chain | full |
 |---|---|---|---|---|---|---|
+| railpeek @ 49e4cf5 | 2026-12-07 |  |  |  | 0/1 |  |
 | crude-floor @ 7df8f37 | 2026-12-07 |  |  |  |  |  |
 | purge-ug @ 5d0c2a3 | 2026-12-07 |  |  |  | 0/2 |  |
 | base-copper @ 5d0c2a3+ | 2026-12-07 |  |  |  | 0/1 |  |
@@ -21,7 +22,6 @@ Every minute is a game minute from the eval's start. "pass" = passes / evals.
 | yellow-4 @ a9f9a6d | 2026-12-06 |  |  |  |  |  |
 | far-4 @ 7a27e55 | 2026-12-06 |  |  |  |  |  |
 | solar-4 @ 5d3bdfe | 2026-12-06 |  |  |  |  |  |
-| yellow-3 @ 77f43c3 | 2026-12-06 |  |  |  |  |  |
 
 ## Profile: full
 
@@ -42,6 +42,7 @@ Every minute is a game minute from the eval's start. "pass" = passes / evals.
 
 | started | scenario | where | profile | batch | status | pass | to target | end rates /min | dead min | failed-goal min | $ |
 |---|---|---|---|---|---|---|---|---|---|---|---|
+| 2026-12-07T20:46 | blue-chain | rail-1209 | rules | railpeek @ 49e4cf5 | done | no |  | red 0, green 0, blue 0, purple 0, plastic-bar 68 |  | 0 | 0.0 |
 | 2026-12-07T19:48 | purple-yellow | yellow-1134 | rules | crude-floor @ 7df8f37 | stopped | no |  | red 8.5, green 8.5, blue 8.6, purple 8.7, plastic-bar 73.5 | red 11.6, green 11.6, blue 11.6, purple 11.6 | 12.2 | 0.0 |
 | 2026-12-07T19:48 | purple-yellow | yellow-1134 | rules | crude-floor @ 7df8f37 | stopped | no |  | red 8.5, green 8.5, blue 8.6, purple 8.7, plastic-bar 73.5 | red 11.6, green 11.6, blue 11.6, purple 11.6 | 12.3 | 0.0 |
 | 2026-12-07T18:32 | blue-chain | copper-stream | rules | purge-ug @ 5d0c2a3 | done | no | 38.0 | red 30.7, green 13.4, blue 3.1, purple 8.6, plastic-bar 57.2 |  | 33.7 | 0.0 |
@@ -66,4 +67,3 @@ Every minute is a game minute from the eval's start. "pass" = passes / evals.
 | 2026-12-06T08:29 | blue-holds | blue-f315 | rules | far-4 @ eeb15df | done | yes | 30.5 | red 32.5, green 15.7, blue 14.3, plastic-bar 42.5 |  | 3.6 | 0.0 |
 | 2026-12-06T08:29 | blue-holds | late-f828 | rules | far-4 @ eeb15df | done | no | 60.8 | red 13.6, green 10.6, blue 9.1, purple 1.6, plastic-bar 73.2 | purple 24.5 | 18.5 | 0.0 |
 | 2026-12-06T08:21 | green-to-plastic | green-3682a2 | rules | nf-0606 @ 45d3edb | stopped | no |  | red 36.1, green 21.5 |  | 0.0 | 0.0 |
-| 2026-12-06T08:20 | green-to-plastic | green-d1de4b | rules | nf-0606 @ 45d3edb | stopped | no |  | red 23.3, green 22.9 |  | 0.0 | 0.0 |

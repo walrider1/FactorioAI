@@ -327,6 +327,24 @@ plastics-d1de4b:
   save: m00305-auto-021418
   seed: 315719412
   stage: plastics
+rail-1209:
+  added: '2026-12-07'
+  era: zones
+  minute: 1209.6
+  note: 'stream 1204 at 1209: rails and purple stopped (no rails made since ~1173),
+    labs idle'
+  rates:
+    blue: 0.0
+    green: 0.0
+    plastic: 80.6
+    purple: 0.0
+    red: 0.0
+    techs: 17
+    yellow: 0.0
+  run: 20261204-125903-4a3b00
+  save: m01209-auto-203902
+  seed: 828074920
+  stage: boot
 red-3682a2:
   added: '2026-12-01'
   era: zones
