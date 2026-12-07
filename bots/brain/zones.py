@@ -5190,6 +5190,45 @@ def head_supply(crew, n: int, now: float | None = None) -> str:
     return "; ".join(notes)
 
 
+KIT_WITHIN_MIN = 30.0     # a build waiting on a head input wants it within this many game minutes (kit_short)
+
+
+def kit_short(crew, item: str, n: int) -> str:
+    """A build waits on n more of a head input our cells make too slowly (crew.gather: "still N plastic-bar short:
+    our cells make X/min"). Weighed by rate: what the bus head takes a minute plus the kit over KIT_WITHIN_MIN,
+    against what the cells make. A gap gets the producer propose_inputs would ask for (input_goal), sized to it,
+    through the agenda (one queued or building already is merged there); once a HEAD_ASK_MIN per item, shared
+    with head_supply. Stream run 1204, minutes 1300-1360: two circuit-factory upgrades waited hours on 385
+    plastic while the cells made 13.2/min, and nothing asked for more. Returns a note ("" when nothing queued)."""
+    if not any(item in v for v in SEGMENT_INPUTS.values()):
+        return ""
+    z = getattr(crew, "zones", None)
+    asked = (z if z is not None else crew).__dict__.setdefault("head_asked", {})
+    now = crew._minute() if hasattr(crew, "_minute") else 0.0
+    if now - asked.get(item, -1e9) < HEAD_ASK_MIN:
+        return ""
+    try:
+        hit = head_port_for(crew, item)
+    except Exception:  # noqa: BLE001 - no floorplan at hand: the kit alone
+        hit = None
+    head = head_want(hit[1]) if hit is not None else 0.0
+    made = float(crew.cell_rate(item) or 0.0)
+    gap = head + n / KIT_WITHIN_MIN - made
+    if gap < 1.0:
+        return ""
+    goal = input_goal(item, gap, f"zones: a build waits on {n} {item}; the head takes {head:.0f}/min and our cells "
+                                 f"make {made:g}/min: {gap:.0f}/min more is made", crew)
+    try:
+        from .agenda import agenda_of
+        ok, _ = agenda_of(crew).propose(crew, goal, who="zones")
+    except Exception:  # noqa: BLE001 - a crew without an agenda
+        ok = False
+    if not ok:
+        return ""
+    asked[item] = now
+    return f"{gap:.0f}/min more {item} queued"
+
+
 def _propose_front(crew, goal: dict) -> bool:
     try:
         from .agenda import agenda_of
