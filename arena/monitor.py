@@ -23,6 +23,7 @@ Those requests need the X-Arena-Monitor header and a localhost Host, so another 
 
 from __future__ import annotations
 
+import bisect
 import json
 import os
 import re
@@ -30,6 +31,7 @@ import subprocess
 import sys
 import threading
 import time
+from collections import deque
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -392,10 +394,247 @@ def upgrade_notes(watch: Path) -> dict | None:
         return None
 
 
+def overlay_show(watch: Path, wall: float | None = None) -> dict | None:
+    """A panel the overlay should show now, on demand: runs/watch/overlay_show.json is
+    {"panel": "production", "until": <unix time>}. None once `until` has passed (or without the file)."""
+    try:
+        n = _json(watch / "overlay_show.json") or {}
+        until = float(n.get("until") or 0)
+        if until > (time.time() if wall is None else wall) and isinstance(n.get("panel"), str):
+            return {"panel": n["panel"][:40], "until": until}
+    except (TypeError, ValueError, AttributeError):
+        pass
+    return None
+
+
+# ---------------------------------------------------------------- the science graph (overlay "Production" card)
+# Machine-made packs per minute, from the stats answers in the action log: made - hand_made, cumulative totals; an item
+# missing from a sample is unchanged (evals/score.py samples/total_at/rate, reimplemented here: arena never imports
+# evals). The live log is over a gigabyte, so it is read once from the end, then only what was added since.
+SCIENCE = (("automation-science-pack", "red"), ("logistic-science-pack", "green"), ("chemical-science-pack", "blue"),
+           ("production-science-pack", "purple"), ("utility-science-pack", "yellow"))
+PROD_WINDOW = 120.0       # game minutes on the graph
+PROD_KEEP = 150.0         # game minutes of samples kept
+PROD_BUCKET = 2.0         # game minutes per point
+PROD_NOW = 10.0           # the "current" rate: over the last 10 game minutes
+PROD_EVERY = 10.0         # read the log again at most every 10 s
+PROD_CHUNK = 40_000_000   # first load: read back from the end in steps of this many bytes...
+PROD_MAX_BACK = 800_000_000   # ...until the samples cover PROD_KEEP minutes, or this much (stats lines are ~1 per 2
+                              # game minutes among ~36 KB lines: 40 MB is only ~18 game minutes of the live run)
+_STATS = b'"type":"stats"'
+# The card's second page, "the factory": what the base makes per minute, by stage (machine-made for crafted items; for
+# ores "made" is what was mined; fluids are units). An item shows once any has been made.
+FACTORY = (("mining", (("iron-ore", "iron ore"), ("copper-ore", "copper ore"), ("coal", "coal"), ("stone", "stone"))),
+           ("smelting", (("iron-plate", "iron plate"), ("copper-plate", "copper plate"), ("steel-plate", "steel"),
+                         ("stone-brick", "stone brick"))),
+           ("parts", (("iron-gear-wheel", "gears"), ("copper-cable", "copper cable"),
+                      ("electronic-circuit", "green circuits"), ("advanced-circuit", "red circuits"),
+                      ("engine-unit", "engines"))),
+           ("oil", (("crude-oil", "crude oil"), ("petroleum-gas", "petroleum gas"), ("plastic-bar", "plastic"),
+                    ("sulfur", "sulfur"), ("lubricant", "lubricant"), ("sulfuric-acid", "sulfuric acid"))))
+_TRACKED = tuple(i for i, _ in SCIENCE) + tuple(i for _, rows in FACTORY for i, _ in rows)
+
+
+class Production:
+    """One run's science samples, kept between requests: [(game minute, {pack: machine-made total})]."""
+
+    def __init__(self, path: Path):
+        self.path = path
+        self.off: int | None = None          # bytes of the log read so far (up to the last whole line)
+        self.samples: deque = deque()
+        self.last: dict[str, float] = {}     # last known total per pack (a sample lists only what it lists)
+        self.read_bytes = 0                  # every byte read, ever (the tests check only new bytes are read)
+        self.checked = float("-inf")         # when the log was last looked at (wall clock)
+        self.lock = threading.Lock()
+        self._view: dict | None = None
+        self.power_kw: float | None = None   # electricity made at the last reading
+
+    # ------------------------------------------------------------ reading
+    def update(self, wall: float | None = None, force: bool = False) -> "Production":
+        wall = time.time() if wall is None else wall
+        with self.lock:
+            if not force and wall - self.checked < PROD_EVERY:
+                return self
+            self.checked = wall
+            try:
+                size = self.path.stat().st_size
+                if self.off is None or size < self.off or size - self.off > 4 * PROD_CHUNK:
+                    self._first(size)        # a new file, or so much new that reading back from the end is shorter
+                elif size > self.off:
+                    with open(self.path, "rb") as fh:
+                        fh.seek(self.off)
+                        chunk = fh.read(size - self.off)
+                    self.read_bytes += len(chunk)
+                    end = chunk.rfind(b"\n")
+                    if end >= 0:             # a half-written last line waits for the next read
+                        self.off += end + 1
+                        for line in chunk[:end].split(b"\n"):
+                            self._line(line)
+                        self._view = None
+            except OSError:
+                pass
+            return self
+
+    def _first(self, size: int) -> None:
+        """Read back from the end of the log in chunks until the stats lines cover PROD_KEEP game minutes."""
+        self.samples.clear()
+        self.last = {}
+        self._view = None
+        lines: list[bytes] = []              # stats lines, in file order
+        pos, tail, first_tick, last_tick = size, b"", None, None
+        with open(self.path, "rb") as fh:
+            while pos > 0 and size - pos < PROD_MAX_BACK:
+                start = max(0, pos - PROD_CHUNK)
+                fh.seek(start)
+                chunk = fh.read(pos - start) + tail
+                self.read_bytes += pos - start
+                if pos == size:              # the very end: a half-written line is read later, from self.off
+                    end = chunk.rfind(b"\n")
+                    self.off = start + end + 1 if end >= 0 else start
+                    chunk = chunk[:end + 1] if end >= 0 else b""
+                tail, body = b"", chunk
+                if start > 0:                # the first line began in the chunk before: carry it back to it
+                    cut = chunk.find(b"\n")
+                    tail, body = (chunk, b"") if cut < 0 else (chunk[:cut], chunk[cut + 1:])
+                got = [ln for ln in body.split(b"\n") if _STATS in ln[:300]]
+                lines[:0] = got
+                if got:
+                    first_tick = _tick(got[0])
+                    last_tick = _tick(got[-1]) if last_tick is None else last_tick
+                pos = start
+                if first_tick is not None and last_tick is not None and last_tick - first_tick >= PROD_KEEP * 3600:
+                    break
+        if self.off is None:
+            self.off = 0
+        for ln in lines:
+            self._line(ln)
+
+    def _line(self, line: bytes) -> None:
+        if _STATS not in line[:300]:
+            return
+        try:
+            d = json.loads(line).get("data") or {}
+            self.add(d.get("tick"), d.get("items"), d.get("fluids"), d.get("power"))
+        except (ValueError, TypeError, AttributeError):
+            pass                             # a cut or odd line
+
+    def add(self, tick, items, fluids=None, power=None) -> None:
+        """One stats answer. The game clock going back (a save loaded) rewinds the samples to that point."""
+        if not isinstance(tick, (int, float)) or not isinstance(items, dict) or not items:
+            return
+        minute = tick / 3600.0
+        if self.samples and minute < self.samples[-1][0]:
+            while self.samples and self.samples[-1][0] >= minute:
+                self.samples.pop()
+            self.last = dict(self.samples[-1][1]) if self.samples else {}
+        both = {**(fluids if isinstance(fluids, dict) else {}), **items}
+        for item in _TRACKED:
+            row = both.get(item)
+            if isinstance(row, dict):
+                self.last[item] = max(0.0, float(row.get("made") or 0) - float(row.get("hand_made") or 0))
+        if isinstance(power, dict) and isinstance(power.get("production_kw"), (int, float)):
+            self.power_kw = float(power["production_kw"])
+        self.samples.append((minute, dict(self.last)))
+        while self.samples and self.samples[0][0] < minute - PROD_KEEP:
+            self.samples.popleft()
+
+    # ------------------------------------------------------------ the numbers
+    def total_at(self, item: str, minute: float, smooth: bool = False) -> float:
+        """Machine-made total at `minute`: the last sample at or before it (evals' total_at), or, smooth, a straight
+        line between the samples either side (the graph's points: samples come every one to two minutes, so steps
+        would make a 2-minute bucket read 0 or double)."""
+        s = self.samples
+        if not s:
+            return 0.0
+        if minute <= s[0][0]:
+            return float(s[0][1].get(item, 0))
+        if minute >= s[-1][0]:
+            return float(s[-1][1].get(item, 0))
+        i = bisect.bisect_right(self._minutes(), minute)       # s[i-1] <= minute < s[i]
+        (m0, a), (m1, b) = s[i - 1], s[i]
+        v0 = float(a.get(item, 0))
+        if not smooth or m1 <= m0:
+            return v0
+        return v0 + (float(b.get(item, 0)) - v0) * (minute - m0) / (m1 - m0)
+
+    def _minutes(self) -> list[float]:
+        if getattr(self, "_mins_n", None) != (len(self.samples), self.samples[-1][0] if self.samples else None):
+            self._mins = [m for m, _ in self.samples]
+            self._mins_n = (len(self.samples), self.samples[-1][0] if self.samples else None)
+        return self._mins
+
+    def rate(self, item: str, a: float, b: float, smooth: bool = False) -> float:
+        if b <= a:
+            return 0.0
+        return max(0.0, self.total_at(item, b, smooth) - self.total_at(item, a, smooth)) / (b - a)
+
+    def view(self) -> dict:
+        """The graph: one point per PROD_BUCKET game minutes over the last PROD_WINDOW (None before the first sample),
+        and each pack's rate over the last PROD_NOW minutes."""
+        with self.lock:
+            if self._view is not None:
+                return self._view
+            if not self.samples:
+                out = {"minute": None, "t": [], "sciences": [], "factory": [], "power_mw": None, "samples": 0}
+            else:
+                first, now = self.samples[0][0], self.samples[-1][0]
+                n = int(PROD_WINDOW / PROD_BUCKET)
+                ends = [now - PROD_WINDOW + PROD_BUCKET * (i + 1) for i in range(n)]
+                sci = []
+                for item, key in SCIENCE:
+                    pts = [round(self.rate(item, e - PROD_BUCKET, e, smooth=True), 2) if e - PROD_BUCKET >= first - 1e-9
+                           else None for e in ends]
+                    a = max(now - PROD_NOW, first)
+                    cur = self.rate(item, a, now) if now - a >= 1.0 else 0.0
+                    sci.append({"item": item, "key": key, "now": round(cur, 1), "points": pts,
+                                "total": round(self.total_at(item, now)), "max": max((p or 0) for p in pts)})
+                a = max(now - PROD_NOW, first)
+                fac = []
+                for group, rows in FACTORY:
+                    for item, label in rows:
+                        if not self.total_at(item, now):
+                            continue
+                        pts = [round(self.rate(item, e - PROD_BUCKET, e, smooth=True), 1)
+                               if e - PROD_BUCKET >= first - 1e-9 else None for e in ends]
+                        fac.append({"item": item, "label": label, "group": group, "points": pts,
+                                    "now": round(self.rate(item, a, now), 1) if now - a >= 1.0 else 0.0,
+                                    "max": max((p or 0) for p in pts)})
+                out = {"minute": round(now, 2), "from": round(max(first, now - PROD_WINDOW), 2),
+                       "window": PROD_WINDOW, "bucket": PROD_BUCKET, "now_over": PROD_NOW,
+                       "t": [round(e, 2) for e in ends], "sciences": sci, "factory": fac,
+                       "power_mw": None if self.power_kw is None else round(self.power_kw / 1000, 1),
+                       "samples": len(self.samples)}
+            self._view = out
+            return out
+
+
+_TICK_DATA = re.compile(rb'"data":\{"tick":([0-9]+)')
+
+
+def _tick(line: bytes) -> int | None:
+    m = _TICK_DATA.search(line)
+    if m:
+        return int(m.group(1))
+    try:
+        return int((json.loads(line).get("data") or {}).get("tick"))
+    except (ValueError, TypeError, AttributeError):
+        return None
+
+
 class Runs:
     def __init__(self, root: Path):
         self.root = Path(root)
         self._cache: dict[tuple[Path, str], tuple[float, object]] = {}
+        self._prod: dict[Path, Production] = {}
+        self._prod_lock = threading.Lock()
+
+    def production(self, d: Path, wall: float | None = None) -> dict:
+        """The overlay's science graph for a run (read on from where the last request stopped, at most every 10 s)."""
+        with self._prod_lock:
+            p = self._prod.get(d)
+            if p is None:
+                p = self._prod[d] = Production(d / "actions.jsonl")
+        return {"id": d.name, **p.update(wall).view(), "now": time.time()}
 
     def _cached(self, path: Path, kind: str, read):
         """A file's parsed form, read again only when the file changes (the overlay asks every second)."""
@@ -526,7 +765,8 @@ class Runs:
         st = _json(self.root / "watch" / "stats.json") or {}
         d = d or self.latest()
         out = {"upgrades": int(st.get("upgrades") or 0), "upgrading": bool(st.get("upgrading")), "run_no": None,
-               "schedule": stream_schedule(self.root / "watch" / "stream.json")}
+               "schedule": stream_schedule(self.root / "watch" / "stream.json"),
+               "show": overlay_show(self.root / "watch")}
         if d is None:
             return out
         task = (_json(d / "meta.json") or {}).get("task")
@@ -607,6 +847,12 @@ def _handler(runs: Runs):
                         return self._send(404, b'{"error":"no such run"}', "application/json")
                     same_map = "pb=map" in (self.path.split("?", 1)[1:] or [""])[0].split("&")
                     return self._send(200, json.dumps(runs.overlay(d, same_map), default=str).encode(), "application/json")
+                if path.startswith("/api/production/"):            # the overlay's science graph
+                    rid = path.rsplit("/", 1)[-1]
+                    d = runs.latest() if rid == "latest" else runs.find(rid)
+                    if d is None:
+                        return self._send(404, b'{"error":"no such run"}', "application/json")
+                    return self._send(200, json.dumps(runs.production(d)).encode(), "application/json")
                 if path.startswith("/api/zones-plan/"):            # the brain's floorplan picture (viz.py)
                     rid = path.rsplit("/", 1)[-1]
                     d = runs.latest() if rid == "latest" else runs.find(rid)

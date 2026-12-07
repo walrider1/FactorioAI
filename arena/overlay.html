@@ -18,7 +18,9 @@
      right, lower  the world map: ore patches and oil wells the bot has found, its sites, where it is
    URL options: ?run=ID (default: the run that is playing) · ?demo=1 (fake data to place it in OBS) ·
    ?thoughts=0 · ?brain=0 · ?world=0 (hide a panel) · ?bg=1 (dark backdrop, to check it outside OBS) ·
-   ?pb=map (race the best earlier run on the same map; default: the best earlier run of the task on any map)
+   ?pb=map (race the best earlier run on the same map; default: the best earlier run of the task on any map) ·
+   ?prod=1 (keep the Production card up) · ?prodevery=MIN&prodfor=SEC (how often and how long it covers the
+   thoughts; default every 20 minutes for 25 s; runs/watch/overlay_show.json {"panel":"production","until":ts} shows it now)
    Look: cut steel plates, hazard stripes for anything working. One accent (orange) plus neutrals; red only for
    "something went wrong". Every text box has a fixed height and clamps its lines, so nothing grows. */
 :root {
@@ -238,6 +240,35 @@ body:not(.atlas) #world, body.atlas #zmap { display: none; }
 #dsg .meter i { background: var(--hazard); background-size: 28px 28px; animation: march .9s linear infinite; }
 #dsg .meter i.done { background: var(--acc); animation: none; }
 body:not(.designing) #dsg, body.atlas #dsg { opacity: 0; pointer-events: none; }
+/* ---------------------------------------------------------------- right: the Production card
+   Machine-made science per minute over the last two game hours (/api/production). It slides in over the thoughts
+   now and then (or on demand, or always with ?prod=1) and the thoughts step aside until it leaves. */
+#prod { right: 24px; top: 94px; width: 372px; height: 548px; padding: 14px 16px 0; transform: translateX(420px); opacity: 0;
+  transition: transform .7s cubic-bezier(.3, 1.25, .5, 1), opacity .35s; pointer-events: none; }
+body.prod #prod { transform: none; opacity: 1; }
+#thoughts { transition: opacity .35s, transform .5s; }
+body.prod #thoughts { opacity: 0; transform: translateX(-28px); }
+#prod .sub { display: flex; justify-content: space-between; margin-top: 8px; font: 600 13px/1 var(--f-m); color: var(--muted); }
+#prod .sub b { color: var(--ink); font-weight: 700; }
+#prodLegend { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin-top: 12px; }
+.sl { position: relative; display: grid; justify-items: center; row-gap: 5px; padding: 9px 0 7px; background: var(--well); }
+.sl::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 4px; background: var(--c); }
+.sl .v { font: 700 20px/1 var(--f-m); color: var(--ink); }
+.sl .k { font: 700 11px/1 var(--f-d); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.sl.off { opacity: .3; } .sl.off::before { background: var(--dim); }
+#prodc { display: block; width: 340px; height: 396px; margin-top: 10px; }
+/* page two, the factory: what the base makes per minute by stage, a two-hour sparkline each */
+#prod .pg { transition: opacity .4s; } #prod .pg.off { opacity: 0; position: absolute; visibility: hidden; }
+#prodFac { margin-top: 10px; }
+.fg { display: flex; align-items: center; gap: 8px; margin: 9px 0 3px; font: 700 11px/1 var(--f-d); letter-spacing: .16em;
+  text-transform: uppercase; color: var(--gc); }
+.fg::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.fr { display: grid; grid-template-columns: 116px 1fr 74px; align-items: center; column-gap: 10px; height: 21px; }
+.fr .n { font: 600 14px/1 var(--f-b); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fr svg { width: 100%; height: 16px; display: block; overflow: visible; }
+.fr .v { justify-self: end; font: 700 15px/1 var(--f-m); color: var(--ink); }
+.fr .v small { font: 600 10px/1 var(--f-m); color: var(--dim); margin-left: 2px; }
+.fr.idle .n, .fr.idle .v { color: var(--dim); }
 @media (prefers-reduced-motion: reduce) { *, *::after, *::before { animation: none !important; transition: none !important; } }
 </style>
 </head>
@@ -260,6 +291,14 @@ body:not(.designing) #dsg, body.atlas #dsg { opacity: 0; pointer-events: none; }
       <div class="meter"><i id="techBar"></i></div>
       <div class="packs" id="packs"></div>
     </div>
+  </div>
+
+  <div class="plate" id="prod">
+    <div class="hd"><span class="t" id="prodTitle">Production // science</span><span>per <b>min</b></span></div>
+    <div class="sub"><span id="prodSub">machine-made · last <b id="prodWin">120</b> min</span><span id="prodAt"></span></div>
+    <div class="pg" id="prodSci"><div id="prodLegend"></div>
+    <canvas id="prodc" width="680" height="792"></canvas></div>
+    <div class="pg off" id="prodFac"></div>
   </div>
 
   <div class="plate" id="brain">
@@ -909,7 +948,7 @@ function render(d) {
   // each part on its own: one odd field never blanks the rest of the overlay
   for (const part of [() => atlasRender(d), () => { vs = renderTop(d, L, stages); }, () => renderPops(d, stages, vs), () => renderBar(d, L), () => renderBrain(d, L),
     () => renderThoughts(L), () => renderResearch(L, rm), () => renderWorld(d.atlas ? null : L.world),
-    () => brainViz(d)]) {
+    () => brainViz(d), () => { PROD.demand = d.stream && d.stream.show && d.stream.show.panel === "production" ? d.stream.show.until * 1000 : 0; }]) {
     try { part(); } catch (e) { console.error(e); }
   }
 }
@@ -1387,6 +1426,136 @@ function atlasRender(d) {
 function atlasFrame(t) { if (AT.live) { try { drawMap(t); drawBlueprint(t); } catch (e) { console.error(e); } } requestAnimationFrame(atlasFrame); }
 requestAnimationFrame(atlasFrame);
 
+// ---------------------------------------------------------------- the Production card: science per minute
+// /api/production: one point per 2 game minutes over the last 120 (null before the run's first reading), and each
+// pack's rate over the last 10 game minutes. Shown every PROD.every for PROD.for (on the wall clock, so a reloaded
+// OBS source keeps the rhythm), on demand (runs/watch/overlay_show.json via the overlay's stream counters), or always.
+const SCI = [["automation-science-pack", "#e0503c", "red"], ["logistic-science-pack", "#58c45a", "grn"],
+  ["chemical-science-pack", "#4a90e0", "blu"], ["production-science-pack", "#b36ae2", "pur"], ["utility-science-pack", "#e8c43a", "yel"]];
+const PROD = { pinned: Q.get("prod") === "1", every: Math.max(1, +(Q.get("prodevery") || 20)) * 60e3,
+  for: Math.max(1, +(Q.get("prodfor") || 30)) * 1e3, demand: 0, data: null, fetched: 0, busy: false };
+function niceStep(max, n = 4) {                    // 1, 2, 5 x 10^k: about n grid lines up to max
+  const raw = max / n, p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p;
+  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p;
+}
+function drawProd(P) {
+  const cv = $("prodc"), g = cv.getContext("2d"), S = cv.width / 340, W = 340, H = cv.height / S;
+  g.setTransform(S, 0, 0, S, 0, 0); g.clearRect(0, 0, W, H);
+  const sci = new Map(((P && P.sciences) || []).map(s => [s.item, s]));
+  const shown = SCI.filter(([k]) => (sci.get(k) || {}).max > 0);
+  setHTML("prodLegend", SCI.map(([k, c, nm]) => { const s = sci.get(k), v = s ? (s.now >= 10 ? Math.round(s.now) : +s.now.toFixed(1)) : 0;
+    return `<div class="sl ${shown.some(x => x[0] === k) ? "" : "off"}" style="--c:${c}"><span class="v">${v}</span><span class="k">${nm}</span></div>`; }).join(""));
+  setText("prodAt", P && P.minute != null ? `game time ${fmtHM(P.minute)}` : "");
+  if ($("prodWin")) setText("prodWin", String(Math.round((P && P.window) || 120)));
+  const L = 30, R = 44, T = 12, B = 24, pw = W - L - R, ph = H - T - B;
+  g.font = "500 11px 'JetBrains Mono', Consolas, monospace"; g.textBaseline = "middle";
+  if (!P || !P.t || !P.t.length || !shown.length) {
+    g.fillStyle = "#6f6960"; g.textAlign = "center"; g.fillText(P && P.t && P.t.length ? "no science made in this window" : "waiting for production stats", W / 2, H / 2);
+    return;
+  }
+  const t0 = P.minute - P.window, X = m => L + (m - t0) / P.window * pw;
+  const top = Math.max(5, ...shown.map(([k]) => sci.get(k).max)) * 1.08, step = niceStep(top), ymax = Math.ceil(top / step) * step;
+  const Y = v => T + ph - v / ymax * ph;
+  // the grid: quiet hairlines, per-minute labels on the left, minutes ago along the bottom
+  g.lineWidth = 1; g.strokeStyle = "#3d3934"; g.fillStyle = "#6f6960"; g.textAlign = "right";
+  for (let v = 0; v <= ymax + 1e-9; v += step) {
+    const y = Math.round(Y(v)) + .5; g.beginPath(); g.moveTo(L, y); g.lineTo(L + pw, y); g.stroke();
+    g.fillText(String(+v.toFixed(1)), L - 6, y);
+  }
+  g.textAlign = "center"; g.textBaseline = "top";
+  for (let ago = P.window; ago >= 0; ago -= 30) {
+    const x = Math.round(X(P.minute - ago)) + .5;
+    g.strokeStyle = "#2f2c28"; g.beginPath(); g.moveTo(x, T); g.lineTo(x, T + ph); g.stroke();
+    g.fillText(ago ? `−${ago}` : "now", Math.min(x, L + pw - 8), T + ph + 7);
+  }
+  // the lines, oldest science underneath; a gap where there was no reading yet
+  const ends = [];
+  for (const [k, c, nm] of shown) {
+    const s = sci.get(k);
+    g.strokeStyle = c; g.lineWidth = 2.5; g.lineJoin = "round"; g.lineCap = "round"; g.beginPath();
+    let on = false, last = null;
+    s.points.forEach((v, i) => { if (v == null) { on = false; return; } const x = X(P.t[i]), y = Y(v); on ? g.lineTo(x, y) : g.moveTo(x, y); on = true; last = [x, y]; });
+    g.stroke();
+    if (last) ends.push({ x: last[0], y: last[1], c, nm, v: s.now });
+  }
+  // end dots, and each science's current rate beside its line (nudged apart so labels never overlap)
+  ends.sort((a, b) => a.y - b.y);
+  const ly = ends.map(e => e.y);
+  for (let i = 1; i < ly.length; i++) ly[i] = Math.max(ly[i], ly[i - 1] + 14);
+  for (let i = ly.length - 1; i >= 0; i--) ly[i] = Math.min(ly[i], (i + 1 < ly.length ? ly[i + 1] - 14 : T + ph));
+  g.textBaseline = "middle"; g.font = "700 12px 'JetBrains Mono', Consolas, monospace";
+  ends.forEach((e, i) => {
+    g.fillStyle = "#141311"; g.beginPath(); g.arc(e.x, e.y, 6, 0, 7); g.fill();
+    g.fillStyle = e.c; g.beginPath(); g.arc(e.x, e.y, 4, 0, 7); g.fill();
+    g.fillRect(L + pw + 11, ly[i] - 3, 6, 6);
+    g.fillStyle = "#f4efe6"; g.fillText(String(e.v >= 10 ? Math.round(e.v) : +e.v.toFixed(1)), L + pw + 22, ly[i]);
+  });
+}
+// page two: the factory. A row per item the base has made, by stage: name, the last two hours, the rate now.
+const FGROUP = { mining: ["mined", "#c9a46a"], smelting: ["smelted", "#b8c0c8"], parts: ["parts", "#ff9a1f"], oil: ["oil", "#9b8cf0"] };
+function fmtRate(v) { return v >= 10000 ? (v / 1000).toFixed(v >= 100000 ? 0 : 1) + "k" : v >= 100 ? String(Math.round(v)) : v >= 10 ? String(Math.round(v)) : String(+v.toFixed(1)); }
+function spark(points, max, c) {
+  const n = points.length, top = Math.max(max, 1e-9) * 1.1, pts = [];
+  points.forEach((v, i) => { if (v != null) pts.push(`${(i / Math.max(1, n - 1) * 100).toFixed(1)},${(16 - v / top * 15).toFixed(1)}`); });
+  if (pts.length < 2) return "<svg></svg>";
+  const area = `0,16 ${pts.join(" ")} ${pts[pts.length - 1].split(",")[0]},16`;
+  return `<svg viewBox="0 0 100 16" preserveAspectRatio="none"><polygon points="${area}" fill="${c}" opacity=".16"/>` +
+    `<polyline points="${pts.join(" ")}" fill="none" stroke="${c}" stroke-width="1.6" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`;
+}
+function drawFactory(P) {
+  const rows = (P && P.factory) || [];
+  let html = "", g = null;
+  for (const r of rows) {
+    const [gname, c] = FGROUP[r.group] || [r.group, "#a8a197"];
+    if (r.group !== g) { g = r.group; html += `<div class="fg" style="--gc:${c}">${gname}</div>`; }
+    html += `<div class="fr ${r.now > 0 ? "" : "idle"}"><span class="n">${r.label}</span>${spark(r.points, r.max, c)}` +
+      `<span class="v">${fmtRate(r.now)}<small>/m</small></span></div>`;
+  }
+  if (html && P.power_mw != null) html += `<div class="fg" style="--gc:#58c45a">power ${P.power_mw} MW</div>`;
+  setHTML("prodFac", html || `<div class="fr idle"><span class="n">waiting for production stats</span></div>`);
+}
+function prodPage(fac) {
+  $("prodSci").classList.toggle("off", fac); $("prodFac").classList.toggle("off", !fac);
+  setText("prodTitle", fac ? "Production // factory" : "Production // science");
+  const P = PROD.data;
+  setHTML("prodSub", fac ? "rate now · last 2 h" : `machine-made · last <b id="prodWin">${Math.round((P && P.window) || 120)}</b> min`);
+}
+async function prodFetch() {
+  if (PROD.busy) return;
+  PROD.busy = true; PROD.fetched = Date.now();
+  try {
+    const r = await fetch(`/api/production/${Q.get("run") || "latest"}`, { cache: "no-store" });
+    if (r.ok) { PROD.data = await r.json(); drawProd(PROD.data); drawFactory(PROD.data); if (PROD.page != null) prodPage(PROD.page); }
+  } catch { /* the monitor restarts: keep the last graph */ }
+  PROD.busy = false;
+}
+function prodTick() {
+  const now = Date.now(), phase = now % PROD.every;
+  const show = PROD.pinned || PROD.demand > now || phase < PROD.for;
+  // fetch while it shows and in the 15 s before it does (the monitor reads the log at most every 10 s anyway)
+  if (Q.get("demo") !== "1" && (show || PROD.every - phase < 15e3) && now - PROD.fetched > 10e3) prodFetch();
+  document.body.classList.toggle("prod", show);
+  // two pages: science first, then the factory (pinned or on demand, they take turns every 15 s); ?prodpage=factory
+  // or =science keeps one
+  const pin = Q.get("prodpage"), fac = pin ? pin === "factory" : (PROD.pinned || PROD.demand > now) ? now % 30e3 >= 15e3 : phase >= PROD.for * .45;
+  if (PROD.page !== fac) { PROD.page = fac; prodPage(fac); }
+}
+function demoProd(k) {                               // a moving graph for ?demo=1
+  const t = Array.from({ length: 60 }, (_, i) => 900 + k / 50 + 2 * (i + 1)), wave = (a, i, f) => Math.max(0, a + 3 * Math.sin((i + k / 20) / f));
+  const pts = [i => wave(30, i, 3), i => i < 10 ? null : wave(28, i, 4), i => i < 25 ? 0 : wave(12, i, 5), () => 0, () => 0];
+  return { minute: t[59], window: 120, t, sciences: SCI.map(([item], j) => { const p = t.map((_, i) => pts[j](i)), q = p.filter(v => v != null);
+    return { item, points: p, now: q.length ? q[q.length - 1] : 0, max: Math.max(0, ...q) }; }),
+    power_mw: 3.5, factory: [["iron-ore", "iron ore", "mining", 410], ["copper-ore", "copper ore", "mining", 110], ["coal", "coal", "mining", 109],
+      ["stone", "stone", "mining", 24], ["iron-plate", "iron plate", "smelting", 414], ["copper-plate", "copper plate", "smelting", 120],
+      ["steel-plate", "steel", "smelting", 44], ["iron-gear-wheel", "gears", "parts", 52], ["electronic-circuit", "green circuits", "parts", 61],
+      ["advanced-circuit", "red circuits", "parts", 18], ["engine-unit", "engines", "parts", 6], ["crude-oil", "crude oil", "oil", 1180],
+      ["petroleum-gas", "petroleum gas", "oil", 540], ["plastic-bar", "plastic", "oil", 61], ["sulfur", "sulfur", "oil", 0]].map(([item, label, group, a], j) => {
+      const p = t.map((_, i) => wave(a, i, 3 + j % 4) * (a > 50 ? 1 + .1 * Math.sin(i / 7 + j) : 1));
+      return { item, label, group, points: p, now: a ? p[59] : 0, max: Math.max(...p) }; }) };
+}
+drawProd(null); setInterval(prodTick, 1000); prodTick();
+if (document.fonts) document.fonts.ready.then(() => drawProd(PROD.data));     // canvas text in the overlay's fonts
+
 // ---------------------------------------------------------------- data: the live run, or a demo
 async function poll() {
   try {
@@ -1436,6 +1605,7 @@ function demo() {                                    // fake data that moves, to
     if (k % 80 === 0) results.push({ goal: txt(goals[(gi + 4) % 5]), ok: Math.random() > .3, result: Math.random() > .5 ? "built" : "over budget: ran 16 game minutes", game_minutes: 7.2 });
     if (k % 90 === 45) { const [kind, who, note, changes] = NOTES[Math.floor(k / 90) % NOTES.length]; events.push({ t: now(), kind, who, note, changes, minute: t, goals: kind === "plan" ? [1, 2, 3] : undefined }); }
     const thinkPhase = k % 160;
+    if (k % 10 === 0) { PROD.data = demoProd(k); drawProd(PROD.data); drawFactory(PROD.data); PROD.page = null; }
     render({ title: "Freeplay · As far as you can get", finished: false, stale: false, now: now(),
       stream: { run_no: 3, upgrades: 7 + Math.floor(k / 20) },
       pb: { run: "20261118-220108-dc1bf6", map: "practice-1012", runs: 21,
