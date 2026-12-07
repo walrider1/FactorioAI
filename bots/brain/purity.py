@@ -26,6 +26,8 @@ from .world import BuildError
 CHECK_EVERY_MIN = 5.0       # game minutes between looks
 MIN_FOREIGN = 3             # foreign items on a link's last belts before it counts (one stray plate is noise)
 END_TILES = 4               # a link's last belts: where foreign items pile up, since nothing takes them
+EMPTY_MIN = 20.0            # game minutes a link's last belts may go without its item while its site starves
+STARVING = ("item_ingredient_shortage", "no_ingredients", "waiting_for_source_items")
 CHUNK = 40                  # tiles across one observe covers when a whole link is looked at
 BELTS = ["transport-belt", "underground-belt", "fast-transport-belt", "fast-underground-belt",
          "express-transport-belt", "express-underground-belt"]           # every tier (belts.TIERS)
@@ -100,6 +102,9 @@ def check(crew) -> list[dict]:
             seen = look_belts(crew, tail)
         except Exception:  # noqa: BLE001 - out of observe range, a stub world: no verdict
             continue
+        empty = _empty_alert(crew, ln, seen, tail, now)
+        if empty:
+            alerts.append(empty)
         bad = _foreign(ln, seen, tail)
         if sum(bad.values()) >= MIN_FOREIGN:
             what = ", ".join(f"{n} {k}" for k, n in sorted(bad.items(), key=lambda kv: -kv[1]))
@@ -289,6 +294,32 @@ def _tap_dirt(crew, site) -> list[tuple[dict, list]]:
 
 class _NONE:
     """No bus."""
+
+
+def _empty_alert(crew, ln: dict, seen: dict, tail, now: float) -> dict | None:
+    """A link whose last belts have carried none of its item for EMPTY_MIN while its site starves (or feeds the bus):
+    its source gives nothing, whatever the books say. Stream 1204: the bus's stone belt stood empty for hundreds of
+    minutes, its feeds gone with an old mine but still counted, and rails, then all science, stopped. The relink goes
+    through triage, which sends it to the real cause when the source itself stands still."""
+    if ln.get("boost_into") is not None:
+        return None                                   # a side feed: the belt it joins is the one judged
+    key = (ln["to_site"], ln["item"], tuple(ln.get("source") or ()))
+    last = crew.__dict__.setdefault("_belt_seen", {})
+    if any(ln["item"] in lane_items(seen[t]) for t in map(tuple, tail) if t in seen):
+        last[key] = now
+        return None
+    if not any(t in seen for t in map(tuple, tail)):
+        return None                                   # no belt seen at all: out of view, not empty
+    since = last.setdefault(key, max(now, float(ln.get("minute") or 0.0)))
+    site = crew.base.get(ln["to_site"]) if hasattr(crew.base, "get") else None
+    if site is None or now - since < EMPTY_MIN:
+        return None
+    if site.kind != "bus" and not any((site.health or {}).get(k) for k in STARVING):
+        return None
+    return {"level": "urgent", "key": f"belt-empty-{ln['to_site']}-{ln['item']}", "site": ln["to_site"],
+            "what": f"the {ln['item']} belt into site {ln['to_site']} has carried no {ln['item']} for "
+                    f"{now - since:.0f} min: its source gives nothing",
+            "fix": {"do": "relink", "site": ln["to_site"], "item": ln["item"]}}
 
 
 def tap_check(crew) -> list[dict]:

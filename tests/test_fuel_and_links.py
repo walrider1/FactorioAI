@@ -192,6 +192,7 @@ def _link_crew(w, unlocked=()):
     crew._power_tile = lambda t, avoid=frozenset(), plan=None: None
     crew._minute = lambda: 30.0
     crew.foreman = SimpleNamespace(note=lambda *a: None)
+    crew.log = lambda *a, **k: None                       # (the real crew gets the bot's log)
     return crew
 
 

@@ -211,3 +211,34 @@ def test_a_tap_line_that_dives_under_a_belt_is_followed_past_the_underground(mon
               kn=NS(recipes={}, recipe_for=lambda i: None))
     monkeypatch.setattr(purity, "look_belts", lambda c, tiles: {t: belts[t] for t in tiles if t in belts})
     assert [a["fix"]["item"] for a in purity.tap_check(crew)] == ["electronic-circuit"]
+
+
+def test_a_link_whose_belt_stays_empty_while_its_site_starves_is_relinked(monkeypatch):
+    """Stream 1204: the bus's stone belt carried nothing for hundreds of minutes while the books said it was fed."""
+    from types import SimpleNamespace as NS
+
+    from brain import purity
+    lanes = {"now": [{}, {}]}
+    tail = [(0, y) for y in range(4)]
+    monkeypatch.setattr(purity, "look_belts", lambda c, tiles: {
+        tuple(t): {"name": "transport-belt", "x": t[0] + 0.5, "y": t[1] + 0.5, "lanes": lanes["now"]} for t in tiles})
+    monkeypatch.setattr(purity, "cell_check", lambda c: [])
+    monkeypatch.setattr(purity, "tap_check", lambda c: [])
+    bus = NS(id=15, kind="bus", health={})
+    ln = {"source": (9.5, 9.5), "to_site": 15, "item": "stone", "minute": 0.0,
+          "steps": [("belt", t, "north") for t in tail]}
+    minute = {"now": 100.0}
+    crew = NS(links=[ln], base=NS(get=lambda i: bus), _minute=lambda: minute["now"])
+    keys = lambda: [a["key"] for a in purity.check(crew)]
+    assert "belt-empty-15-stone" not in keys()                     # first empty look: the clock starts
+    minute["now"] += purity.EMPTY_MIN + 1
+    alert = [a for a in purity.check(crew) if a["key"] == "belt-empty-15-stone"]
+    assert alert and alert[0]["fix"] == {"do": "relink", "site": 15, "item": "stone"}
+    lanes["now"] = [{"stone": 4}, {}]                               # stone on it again: no alert, the clock resets
+    minute["now"] += purity.CHECK_EVERY_MIN
+    assert "belt-empty-15-stone" not in keys()
+    lanes["now"] = [{}, {}]
+    factory = NS(id=15, kind="factory", health={"working": 4})     # an empty belt into a site that is not starving
+    crew.base = NS(get=lambda i: factory)
+    minute["now"] += purity.EMPTY_MIN + purity.CHECK_EVERY_MIN
+    assert "belt-empty-15-stone" not in keys()
