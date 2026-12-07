@@ -2634,6 +2634,11 @@ class Crew:
                 kit = {**kit, item: kit.get(item, 0) + fuel * (2 if item == "wood" else 1)}
             with self.w.step("make"):
                 self.make(kit)
+            if mod.name == "outpost":
+                # the whole trip's kit is made and nothing of it stands yet: the one safe point of an outpost goal.
+                # Once its drills go down a resume would redo the goal and build a second outpost (its site is
+                # recorded only after the build, and the column and trunk come after that)
+                self.safe_point(f"the {params.get('resource')} outpost's kit is made, nothing placed yet")
             self.kit_hold = dict(kit)
             self.w.doing(f"building {mod.name}")
             cur = getattr(self, "current", None)

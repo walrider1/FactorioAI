@@ -166,6 +166,97 @@ def test_the_autosave_interval_counts_game_minutes_since_the_last_save():
     assert autosave_due(object(), 20, 20 * 3600, 0)
 
 
+def _asking_crew(tmp_path, due=False, save_ok=True):
+    """A crew in a goal whose safe-point hook is the bot's: the monitor page's request, else the autosave."""
+    from brain.bot import take_save
+    crew, _ = _safe_crew()
+    kinds, notes = [], []
+
+    def save_point(kind):
+        kinds.append(kind)
+        return f"m00100-{kind}-1" if save_ok else None
+    crew.safe_point_hook = lambda why: take_save(persist.take_request(tmp_path), due, save_point, notes.append)
+    return crew, kinds, notes
+
+
+def _goal_with_upkeep(crew):
+    try:                                          # upkeep inside a goal swallows failures: never a stop
+        return crew.safe_point("the kit is made")
+    except Exception:  # noqa: BLE001
+        return "swallowed"
+
+
+def test_a_stop_asked_at_a_safe_point_saves_once_and_unwinds_the_goal(tmp_path):
+    from brain.world import StopAtSafePoint
+    crew, kinds, _ = _asking_crew(tmp_path)
+    (tmp_path / "control.json").write_text(json.dumps({"cmd": "stop"}), encoding="utf-8")
+    with pytest.raises(StopAtSafePoint) as stop:
+        _goal_with_upkeep(crew)
+    assert str(stop.value) == "m00100-stop-1" and kinds == ["stop"]
+    assert not (tmp_path / "control.json").exists()
+    assert crew.safe_point("next one") is None and kinds == ["stop"]       # taken once
+
+
+def test_a_stop_whose_save_failed_plays_on(tmp_path):
+    crew, kinds, notes = _asking_crew(tmp_path, save_ok=False)
+    (tmp_path / "control.json").write_text(json.dumps({"cmd": "stop"}), encoding="utf-8")
+    assert _goal_with_upkeep(crew) is None and kinds == ["stop"] and "save failed" in notes[0]
+
+
+def test_a_save_asked_at_a_safe_point_saves_and_carries_on(tmp_path):
+    crew, kinds, _ = _asking_crew(tmp_path)
+    (tmp_path / "control.json").write_text(json.dumps({"cmd": "save"}), encoding="utf-8")
+    assert _goal_with_upkeep(crew) == "m00100-manual-1" and kinds == ["manual"]
+    assert _goal_with_upkeep(crew) is None and kinds == ["manual"]
+
+
+def test_no_request_at_a_safe_point_is_the_autosave_as_before(tmp_path):
+    crew, kinds, _ = _asking_crew(tmp_path)
+    assert _goal_with_upkeep(crew) is None and kinds == []
+    crew, kinds, _ = _asking_crew(tmp_path, due=True)
+    assert _goal_with_upkeep(crew) == "m00100-auto-1" and kinds == ["auto"]
+    crew.current["placed"] = True                 # a refused safe point leaves a request for the next one
+    (tmp_path / "control.json").write_text(json.dumps({"cmd": "stop"}), encoding="utf-8")
+    assert crew.safe_point("half-built") is None and (tmp_path / "control.json").exists()
+
+
+def test_an_outpost_goal_stops_after_its_kit_and_before_any_placement(monkeypatch, tmp_path):
+    from contextlib import contextmanager
+    from brain import zones
+    from brain.world import StopAtSafePoint
+    crew, kinds, _ = _asking_crew(tmp_path)
+    crew.current["goal"] = goal = {"do": "build", "module": "outpost", "resource": "copper-ore", "count": 16}
+    crew.current["builds"] = 1                    # the goal's own build (Crew.build counts it)
+    done = []
+
+    @contextmanager
+    def step(name):
+        crew.w.steps.append(name)
+        yield
+        crew.w.steps.pop()
+    crew.w.step, crew.w.doing, crew.w.blocking = step, lambda *a: None, False
+    crew.kn, crew.base = SimpleNamespace(resource_name=lambda r: r), None
+    crew.foreman = SimpleNamespace(busy=None)
+    for name in ("_check_forbidden", "_pick_furnace", "unlock_items", "unlock_recipes"):
+        setattr(crew, name, lambda *a: None)
+    for name in ("_coal_first", "_power_first", "_electric_power_check", "_fuel_first", "_intermediates_first",
+                 "_plates_first", "_head_join"):
+        setattr(crew, name, lambda *a: "")
+    crew.blocker, crew._outpost_extra = lambda: None, lambda p: {"transport-belt": 40}
+    crew.make = lambda kit: done.append(("make", dict(kit)))
+    monkeypatch.setattr(zones, "bus_first", lambda *a: "")
+    monkeypatch.setattr(zones, "head_route", lambda *a: "")
+    out = MODULES["outpost"]
+    monkeypatch.setattr(out, "kit", lambda w, base, p: {"electric-mining-drill": 16})
+    monkeypatch.setattr(out, "recipes", lambda w, base, p: set())
+    monkeypatch.setattr(out, "build", lambda *a: done.append("placed"))
+    (tmp_path / "control.json").write_text(json.dumps({"cmd": "stop"}), encoding="utf-8")
+    with pytest.raises(StopAtSafePoint):
+        Crew._build(crew, goal)
+    assert done == [("make", {"electric-mining-drill": 16, "transport-belt": 40})] and kinds == ["stop"]
+    assert not crew.current.get("placed") and crew.w.recorder is None and crew.w.blocking is False
+
+
 # ------------------------------------------------------------------ S7. a hard cap and per-stage builds
 def _capped_crew(minutes, goal):
     crew = Crew.__new__(Crew)
