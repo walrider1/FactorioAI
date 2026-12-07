@@ -255,6 +255,57 @@ def test_a_hold_runs_out_by_the_clock_and_other_reasons_or_a_success_reset_the_c
     assert all(ag.note_failed(crew, feed, "no coal on hand") is None for _ in range(5))   # fuel is never held
 
 
+def test_a_rule_fix_that_failed_twice_the_same_way_backs_off_and_comes_back_when_it_works_or_reads_otherwise(
+        monkeypatch):
+    """Stream 1204: no-op purges, trunks, a swap and an upgrade came back every few game minutes for hours."""
+    from brain import assess
+    from brain.agenda import BACKOFF_MIN
+    crew, w, minute = _crew()
+    crew.log = lambda *a: None
+    site = crew.base.add(Site("factory", {"item": "electric-engine-unit"}, (200, 200)))
+    trunk = {"do": "trunk", "site": site.id, "item": "electric-engine-unit"}
+    alert = {"level": "urgent", "key": f"trunk-{site.id}", "what": "no engine units reach it", "fix": trunk}
+    monkeypatch.setattr(assess, "detect", lambda c: [dict(alert)])
+    sup = assess.Supervisor(None, log=lambda *a: None)
+    ag = agenda_of(crew)
+    no_src = f"no source of electric-engine-unit with any to spare for site {site.id}: build one first"
+
+    def proposed():                                       # the rule floor asks for it on this look (or not)
+        crew.urgent.clear()
+        sup.answered.clear()                              # its alert went and came back (or changed key)
+        sup.tick(crew, force=True)
+        return [g for g in crew.urgent if g.get("do") == "trunk"] != []
+    assert proposed()
+    ag.note_failed(crew, trunk, no_src)
+    assert proposed()                                     # one failure: asked again
+    ag.note_failed(crew, trunk, no_src)
+    assert not proposed()                                 # two the same way: it waits...
+    assert ag.summary(crew)["not_reasked_after_failing"]  # ...and every decider can read why
+    ok, said = ag.propose(crew, {**trunk, "reflex": "assessor: x"}, "assessor")
+    assert ok                                             # the AI deciders may still ask
+    crew.urgent.clear()
+    assert not ag.propose(crew, {**trunk, "reflex": "zones: x"}, "zones")[0]   # the floorplan waits too
+    minute["now"] += BACKOFF_MIN
+    assert proposed()                                     # the wait is over: one more try
+    ag.note_failed(crew, trunk, no_src)
+    minute["now"] += BACKOFF_MIN
+    assert not proposed()                                 # a third time: it waits twice as long
+    minute["now"] += BACKOFF_MIN
+    assert proposed()
+    ag.note_failed(crew, trunk, "no route from the source")
+    assert proposed()                                     # it failed another way: asked again at once
+    ag.note_failed(crew, trunk, "no route from the source")
+    assert not proposed()
+    alert["what"] = "the bus head starves of engine units"
+    assert proposed()                                     # its alert reads otherwise: asked again
+    for _ in range(2):
+        ag.note_failed(crew, trunk, no_src)
+    assert not proposed()
+    ag.note_done(minute["now"], trunk)
+    minute["now"] += 5                                    # (past the just-done hold)
+    assert proposed()                                     # it worked: forgotten
+
+
 def test_a_port_relinked_twice_with_no_cause_gets_a_second_trunk_instead_of_a_third_relink(monkeypatch):
     """Run 4f7178: 43 relinks, many "diagnosed: unknown cause, relinked once", on the same ports."""
     from brain import triage

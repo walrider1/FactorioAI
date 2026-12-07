@@ -1457,8 +1457,12 @@ class Supervisor:
         live = {a["key"] for a in self.alerts}
         self.answered &= live
         self.seen &= live
-        # the floor: fuel and power, at once
-        d = self.rules.decide({}, self.alerts, self.answered)
+        # the floor: fuel and power, at once; not a fix that keeps failing the same way (agenda.backoff: it is
+        # asked again once the wait is over, it worked or its alert reads otherwise)
+        from .agenda import agenda_of
+        ag = agenda_of(crew)
+        wait = {a["key"] for a in self.alerts if a.get("fix") and ag.backoff(crew, a["fix"], a.get("what"))}
+        d = self.rules.decide({}, self.alerts, self.answered | wait)
         if d["urgent_goals"]:
             self.answered.update(d["keys"])
             self.apply(crew, d, who="rules")

@@ -494,7 +494,7 @@ class Crew:
             from .purity import purge, purge_cell
             if goal.get("cell"):
                 return purge_cell(self, goal.get("site"), goal.get("item"))
-            return purge(self, goal.get("site"), goal.get("item"))
+            return purge(self, goal.get("site"), goal.get("item"), tap=bool(goal.get("tap")))
         if do == "research":
             return self.research_goal(goal)
         if do == "act":
