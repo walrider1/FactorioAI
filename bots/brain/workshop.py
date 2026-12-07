@@ -330,15 +330,16 @@ class Workshop(Module):
                        f"{round(math.dist(near[0], c))} tiles from floor {d.idx}) to that floor: water, cliffs, "
                        "buildings or reserved land in the way")
 
-    def _crude_floor(self, w, base, d: District, n: int) -> District | None:
+    def _crude_floor(self, w, base, d: District, n: int, skip=()) -> District | None:
         """Another floor for cells that need crude when `d` cannot be piped to: a floor with room that the crude
-        reaches, else a new floor beside the oil (if the crude reaches it). An unused floor `d` is dropped."""
+        reaches (none of `skip`), else a new floor beside the oil (if the crude reaches it). An unused floor `d` is
+        dropped."""
         if not d.used and not d.nets.pipe and d in self.floors:   # made for this plan, nothing on it yet
             self.floors.remove(d)
             if self.district is d:
                 self.district = None
         for f in self.floors:
-            if f is not d and self._crude_reach(w, base, f)[0] and self._fits(w, base, f, n):
+            if f is not d and f not in skip and self._crude_reach(w, base, f)[0] and self._fits(w, base, f, n):
                 return f
         if not self._jacks(base):
             return None
@@ -474,7 +475,28 @@ class Workshop(Module):
             if short:
                 w.log(f"[workshop] {item} runs the refinery harder: about {extra:.0f} more crude a minute, "
                       f"{short:.0f} of it beyond what its pumpjacks are counted for")
-        design = self._place_plan(w, base, d, plan)
+        tried: list[District] = []
+        while True:
+            try:
+                design = self._place_plan(w, base, d, plan)
+                break
+            except BuildError as exc:
+                # the new cell's crude port is boxed in on this floor though its crude line is near: another floor
+                # the crude reaches, else a new one beside the oil (stream 1204, minute 1110 on: the yellow chain's
+                # electric-engine and processing-unit workshops failed on the same boxed-in slot every try)
+                if "crude-oil" not in plan.fluids or "too crowded there" not in str(exc) or len(tried) >= 2:
+                    raise
+                tried.append(d)
+                alt = self._crude_floor(w, base, d, n, skip=tried)
+                if alt is None:
+                    raise
+                w.log(f"[workshop] {item} goes on floor {alt.idx}: its crude port is boxed in on floor {d.idx}")
+                d = alt
+                plan = plan_for(d)
+                n = sum(c.count for c in plan.cells)
+                extra, short = self._crude_check(w, base, d, plan)
+                if extra:
+                    plan.join_crude = True
         design["plan"] = plan
         if "crude-oil" in plan.fluids and not short:
             short = self._crude_starved(w, base, d, plan)

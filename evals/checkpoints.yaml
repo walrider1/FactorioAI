@@ -643,6 +643,25 @@ steady-purple828:
   save: m00420-auto-135718
   seed: 828074920
   stage: blue
+yellow-1134:
+  added: '2026-12-07'
+  era: zones
+  minute: 1135.0
+  note: 'stream 1204 at 1134: purple 8/min; yellow chain workshops (electric-engine-unit,
+    processing-unit) fail on no pipe route for crude-oil from the new cell''s port,
+    the floor is too crowded there'
+  rates:
+    blue: 20.8
+    green: 15.4
+    plastic: 113.6
+    purple: 10.5
+    red: 15.3
+    techs: 17
+    yellow: 0.0
+  run: 20261204-125903-4a3b00
+  save: m01134-auto-194049
+  seed: 828074920
+  stage: blue
 yellow-stream:
   added: '2026-12-06'
   era: zones
