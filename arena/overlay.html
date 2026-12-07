@@ -260,10 +260,10 @@ body.prod #thoughts { opacity: 0; transform: translateX(-28px); }
 /* page two, the factory: what the base makes per minute by stage, a two-hour sparkline each */
 #prod .pg { transition: opacity .4s; } #prod .pg.off { opacity: 0; position: absolute; visibility: hidden; }
 #prodFac { margin-top: 10px; }
-.fg { display: flex; align-items: center; gap: 8px; margin: 9px 0 3px; font: 700 11px/1 var(--f-d); letter-spacing: .16em;
+.fg { display: flex; align-items: center; gap: 8px; margin: 6px 0 2px; font: 700 11px/1 var(--f-d); letter-spacing: .16em;
   text-transform: uppercase; color: var(--gc); }
 .fg::after { content: ""; flex: 1; height: 1px; background: var(--line); }
-.fr { display: grid; grid-template-columns: 116px 1fr 74px; align-items: center; column-gap: 10px; height: 21px; }
+.fr { display: grid; grid-template-columns: 116px 1fr 74px; align-items: center; column-gap: 10px; height: 19px; }
 .fr .n { font: 600 14px/1 var(--f-b); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fr svg { width: 100%; height: 16px; display: block; overflow: visible; }
 .fr .v { justify-self: end; font: 700 15px/1 var(--f-m); color: var(--ink); }
@@ -1511,7 +1511,9 @@ function drawFactory(P) {
     html += `<div class="fr ${r.now > 0 ? "" : "idle"}"><span class="n">${r.label}</span>${spark(r.points, r.max, c)}` +
       `<span class="v">${fmtRate(r.now)}<small>/m</small></span></div>`;
   }
-  if (html && P.power_mw != null) html += `<div class="fg" style="--gc:#58c45a">power ${P.power_mw} MW</div>`;
+  // power as a row of its own (a header line here fell off the card's foot once all four stages had rows)
+  if (html && P.power_mw != null) html += `<div class="fg" style="--gc:#58c45a">power</div>` +
+    `<div class="fr"><span class="n">in use</span><span></span><span class="v">${P.power_mw}<small>MW</small></span></div>`;
   setHTML("prodFac", html || `<div class="fr idle"><span class="n">waiting for production stats</span></div>`);
 }
 function prodPage(fac) {
@@ -1547,9 +1549,10 @@ function demoProd(k) {                               // a moving graph for ?demo
     return { item, points: p, now: q.length ? q[q.length - 1] : 0, max: Math.max(0, ...q) }; }),
     power_mw: 3.5, factory: [["iron-ore", "iron ore", "mining", 410], ["copper-ore", "copper ore", "mining", 110], ["coal", "coal", "mining", 109],
       ["stone", "stone", "mining", 24], ["iron-plate", "iron plate", "smelting", 414], ["copper-plate", "copper plate", "smelting", 120],
-      ["steel-plate", "steel", "smelting", 44], ["iron-gear-wheel", "gears", "parts", 52], ["electronic-circuit", "green circuits", "parts", 61],
+      ["steel-plate", "steel", "smelting", 44], ["iron-gear-wheel", "gears", "parts", 52], ["copper-cable", "cable", "parts", 90], ["electronic-circuit", "green circuits", "parts", 61],
       ["advanced-circuit", "red circuits", "parts", 18], ["engine-unit", "engines", "parts", 6], ["crude-oil", "crude oil", "oil", 1180],
-      ["petroleum-gas", "petroleum gas", "oil", 540], ["plastic-bar", "plastic", "oil", 61], ["sulfur", "sulfur", "oil", 0]].map(([item, label, group, a], j) => {
+      ["petroleum-gas", "petroleum gas", "oil", 540], ["plastic-bar", "plastic", "oil", 61], ["sulfur", "sulfur", "oil", 0],
+      ["lubricant", "lubricant", "oil", 30], ["sulfuric-acid", "sulfuric acid", "oil", 50]].map(([item, label, group, a], j) => {
       const p = t.map((_, i) => wave(a, i, 3 + j % 4) * (a > 50 ? 1 + .1 * Math.sin(i / 7 + j) : 1));
       return { item, label, group, points: p, now: a ? p[59] : 0, max: Math.max(...p) }; }) };
 }
