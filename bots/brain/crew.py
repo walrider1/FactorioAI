@@ -8419,16 +8419,21 @@ class Crew:
         except Exception:  # noqa: BLE001 - cannot tell: say no rather than fail a build on it
             return False
 
-    def _bus_makers(self, item: str | None = None) -> list[Site]:
-        """Factories whose product only machines make and only the bus carries (engine units, for one)."""
+    def _bus_makers(self, item: str | None = None, spare: bool = False) -> list[Site]:
+        """Factories whose product only machines make and only the bus carries (engine units, for one). spare=True:
+        also a hand-craftable product (circuits, gears) whose machines stand with a full output: the bus there is
+        backed up, so what they hold is more than the consumers downstream can take."""
         return [s for s in self.base.of("factory") if s.params.get("item") and not s.chests
-                and item in (None, s.params["item"]) and self.kn.recipe_for(s.params["item"], hand=True) is None]
+                and item in (None, s.params["item"])
+                and (self.kn.recipe_for(s.params["item"], hand=True) is None
+                     or spare and (s.health or {}).get("full_output", 0) > 0)]
 
-    def from_machines(self, item: str, n: int) -> int:
+    def from_machines(self, item: str, n: int, spare: bool = False) -> int:
         """Up to n of a machine-only item, out of the machines that make it: no hand crafts it and no chest holds it.
-        Stream 1204: every yellow science workshop's water line wanted 2 pumps, with 12 engine units in the machines."""
+        Stream 1204: every yellow science workshop's water line wanted 2 pumps, with 12 engine units in the machines.
+        spare=True: a hand-craftable part too, from a backed-up factory (_bus_makers)."""
         got = 0
-        for s in self._bus_makers(item):
+        for s in self._bus_makers(item, spare):
             for name, x, y, _ in s.entities:
                 if got >= n:
                     break
@@ -9075,11 +9080,14 @@ class Crew:
         """Construction items come out of the mall's chests before anything is hand-crafted: the kit's own items,
         then the ones its hand-crafting would make on the way (the belts an underground belt is crafted from).
         What the chests do not hold is hand-crafted as before (never waited for: a mall makes a few a minute and
-        a build may want hundreds). Run 20261130-150303: 315 belts crafted by hand in one go. Returns the kit
-        (a total from here on when anything was taken: extra=False) and extra."""
+        a build may want hundreds). Run 20261130-150303: 315 belts crafted by hand in one go. Parts a factory puts
+        on the bus (no chest) come out of its machines when it is backed up (_bus_makers spare): stream run 1204
+        hand-made ~6,700 circuits and ~11,000 cables, ~19% of its time, while two circuit factories stood with
+        full outputs. Returns the kit (a total from here on when anything was taken: extra=False) and extra."""
         from .mall import MALL_ITEMS as MALL
         booked = {what for s in self.base.sites if s.kind not in ("storage", "depot") for *_, what in s.chests}
-        stands, parts = booked & MALL, booked & set(self.PART_TRIP)
+        spare = {s.params["item"] for s in self._bus_makers(spare=True)} & set(self.PART_TRIP)
+        stands, parts = booked & MALL, (booked | spare) & set(self.PART_TRIP)
         if not stands and not parts:
             return kit, extra
         want = {k for k in kit if k in stands}
@@ -9090,24 +9098,30 @@ class Crew:
             short = kit[item] - inv.get(item, 0)
             if short > 0:
                 self.from_mall(item, short)
-        try:
-            plan = self.kn.kit_plan(kit, self.w.inventory, supplied=self.ready_items())
-        except Exception:  # noqa: BLE001 - the kit's own items were the main part
-            return kit, extra
-        on_the_way: dict[str, int] = {}
-        for rec, times in plan.steps:
-            for it, per in self.kn.products(rec).items():
-                # the kit's own items too: what is still to craft of them is what its other items eat (stream run
-                # 1204, minute 292: 106 belts taken for a link, then 106 more crafted for its undergrounds, with
-                # 1,750 in the chest and 3,200 gears in another)
-                if it in stands or it in parts:
-                    on_the_way[it] = on_the_way.get(it, 0) + math.ceil(per * times)
-        for it, n in sorted(on_the_way.items()):
-            if n >= self.PART_TRIP.get(it, 1):
-                self.from_mall(it, n)
-        return kit, extra
+        taken: set[str] = set()
+        while True:              # one item at a time, products before their parts: circuits taken need no cables
+            try:
+                plan = self.kn.kit_plan(kit, self.w.inventory, supplied=self.ready_items())
+            except Exception:  # noqa: BLE001 - the kit's own items were the main part
+                return kit, extra
+            on_the_way: dict[str, int] = {}
+            for rec, times in reversed(plan.steps):
+                for it, per in self.kn.products(rec).items():
+                    # the kit's own items too: what is still to craft of them is what its other items eat (stream
+                    # run 1204, minute 292: 106 belts taken for a link, then 106 more crafted for its undergrounds,
+                    # with 1,750 in the chest and 3,200 gears in another)
+                    if (it in stands or it in parts) and it not in taken:
+                        on_the_way[it] = on_the_way.get(it, 0) + math.ceil(per * times)
+            it = next((it for it, n in on_the_way.items() if n >= self.PART_TRIP.get(it, 1)), None)
+            if it is None:
+                return kit, extra
+            taken.add(it)
+            got = self.from_mall(it, on_the_way[it])
+            if got < on_the_way[it] and it in spare:
+                self.from_machines(it, on_the_way[it] - got, spare=True)
 
-    PART_TRIP = {"iron-gear-wheel": 30}      # parts worth a walk to a chest of them, from this many on
+    # parts worth a walk to a chest (or a backed-up factory) of them, from this many on: ~15 s of hand-crafting each
+    PART_TRIP = {"iron-gear-wheel": 30, "electronic-circuit": 12, "copper-cable": 60}
     MALL_SPARE = {"transport-belt": 200, "underground-belt": 50}      # a visit takes at least this many, so the next
                                              # links do not walk back for 9 belts each
 

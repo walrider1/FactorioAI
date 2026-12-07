@@ -242,3 +242,21 @@ def test_engine_units_for_pumps_come_out_of_the_machines_that_make_them():
     assert c.can_obtain("pump", 2)
     c._make({"pump": 2})
     assert c.w.inventory["pump"] == 2 and c.w.chests[(5.5, 5.5)]["engine-unit"] == 2
+
+
+def test_circuits_for_a_kit_come_out_of_a_backed_up_bus_factory_before_any_crafting():
+    """Stream run 1204: ~6,700 circuits and ~11,000 cables crafted by hand (with gears and belts ~19% of the time)
+    while the circuit factories, which put them on the bus (no chest), stood with full outputs."""
+    kn = _kn()
+    c = _crew(kn, {(5.5, 5.5): {"electronic-circuit": 200}, (8.5, 5.5): {"electronic-circuit": 200}})
+    c.w.inventory = {"iron-plate": 500, "copper-plate": 500, "iron-gear-wheel": 100}
+    s = c.base.add(Site("factory", {"item": "electronic-circuit", "slot": "make-2"}, (5, 5)))
+    s.entities = [("assembling-machine-2", 5.5, 5.5, "north"), ("assembling-machine-2", 8.5, 5.5, "north")]
+    s.health = {"working": 2}                          # the bus takes all it makes: none to spare
+    c._make({"inserter": 40})
+    assert ("electronic-circuit", 40) in c.w.crafts and c.w.chests[(5.5, 5.5)]["electronic-circuit"] == 200
+    s.health = {"full_output": 2}                      # backed up: what its machines hold is spare
+    c.w.crafts.clear()
+    c._make({"inserter": 40}, extra=True)
+    assert c.w.inventory["inserter"] == 80 and [r for r, _ in c.w.crafts] == ["inserter"]
+    assert c.w.chests[(5.5, 5.5)]["electronic-circuit"] == 160          # 40 taken, the bus keeps the rest
