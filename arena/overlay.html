@@ -20,7 +20,7 @@
    ?thoughts=0 · ?brain=0 · ?world=0 (hide a panel) · ?bg=1 (dark backdrop, to check it outside OBS) ·
    ?pb=map (race the best earlier run on the same map; default: the best earlier run of the task on any map) ·
    ?prod=1 (keep the Production card up) · ?prodevery=MIN&prodfor=SEC (how often and how long it covers the
-   thoughts; default every 20 minutes for 25 s; runs/watch/overlay_show.json {"panel":"production","until":ts} shows it now)
+   thoughts; default a 3-minute turn: thoughts, science, factory, a minute each; runs/watch/overlay_show.json {"panel":"production","until":ts} shows it now)
    Look: cut steel plates, hazard stripes for anything working. One accent (orange) plus neutrals; red only for
    "something went wrong". Every text box has a fixed height and clamps its lines, so nothing grows. */
 :root {
@@ -1432,8 +1432,8 @@ requestAnimationFrame(atlasFrame);
 // OBS source keeps the rhythm), on demand (runs/watch/overlay_show.json via the overlay's stream counters), or always.
 const SCI = [["automation-science-pack", "#e0503c", "red"], ["logistic-science-pack", "#58c45a", "grn"],
   ["chemical-science-pack", "#4a90e0", "blu"], ["production-science-pack", "#b36ae2", "pur"], ["utility-science-pack", "#e8c43a", "yel"]];
-const PROD = { pinned: Q.get("prod") === "1", every: Math.max(1, +(Q.get("prodevery") || 20)) * 60e3,
-  for: Math.max(1, +(Q.get("prodfor") || 30)) * 1e3, demand: 0, data: null, fetched: 0, busy: false };
+const PROD = { pinned: Q.get("prod") === "1", every: Math.max(1, +(Q.get("prodevery") || 3)) * 60e3,
+  for: Math.max(1, +(Q.get("prodfor") || 120)) * 1e3, demand: 0, data: null, fetched: 0, busy: false };
 function niceStep(max, n = 4) {                    // 1, 2, 5 x 10^k: about n grid lines up to max
   const raw = max / n, p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p;
   return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p;
@@ -1535,9 +1535,9 @@ function prodTick() {
   // fetch while it shows and in the 15 s before it does (the monitor reads the log at most every 10 s anyway)
   if (Q.get("demo") !== "1" && (show || PROD.every - phase < 15e3) && now - PROD.fetched > 10e3) prodFetch();
   document.body.classList.toggle("prod", show);
-  // two pages: science first, then the factory (pinned or on demand, they take turns every 15 s); ?prodpage=factory
+  // two pages: science first, then the factory, half the time each (pinned or on demand, every 15 s); ?prodpage=factory
   // or =science keeps one
-  const pin = Q.get("prodpage"), fac = pin ? pin === "factory" : (PROD.pinned || PROD.demand > now) ? now % 30e3 >= 15e3 : phase >= PROD.for * .45;
+  const pin = Q.get("prodpage"), fac = pin ? pin === "factory" : (PROD.pinned || PROD.demand > now) ? now % 30e3 >= 15e3 : phase >= PROD.for * .5;
   if (PROD.page !== fac) { PROD.page = fac; prodPage(fac); }
 }
 function demoProd(k) {                               // a moving graph for ?demo=1
