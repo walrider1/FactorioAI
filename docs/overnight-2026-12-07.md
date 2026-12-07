@@ -83,3 +83,38 @@ Most of the handcrafting is cable, circuits, gears and belts for its own kits.
 
 Nothing goes on the stream or the live run without your OK. In the morning I'll report what merged, with its numbers,
 and what was reverted.
+
+## Status, morning of 2026-12-08 (branch `overnight`, nothing evaluated yet)
+
+Every item below has a unit test that fails without it. No eval or game was run (as asked). All of it is on branch
+`overnight` in freeplay-fix, not on main and not on the stream.
+
+| # | Status | Commit | What it does |
+|---|---|---|---|
+| 0a, 0b | eval owed | main `d666acc`, `49e4cf5`, `a1b7575` | batch 1 (`launch_evals.ps1`) measures them |
+| 0c | waits on 0a/0b numbers | | |
+| 0d | done | `dfcba79` | the test's crew has a `log` |
+| 1a | done | `84a916e` | a new oil floor branches off another floor's crude line, starting on its margin tile. Replay of `m01264`: floor 2 beside the oil is now reached (it was refused) |
+| 1b | agent working | | |
+| 1c | done | `cab1af4` | a build waiting on plastic queues a producer sized to the gap (once per 30 min) |
+| 1d | not started | | first for the next day |
+| 2a | done | `dfcba79` | a fed link whose belt carries none of its item for 20 min while its site starves is relinked |
+| 2b, 2c | done | main `a1b7575` | |
+| 3a | agent working | | |
+| 3b | no change needed | | `solar-panel` is already a mall item |
+| 3c | part done | `b802f30` | the overlay's time split; per-goal walking is not done |
+| 4a | done | `dd4698f` | steam tries up to 5 waters within 300 tiles, not the 2 nearest |
+| 4b | checked, no change | | panels without accumulators only when steam can't grow, capped at a day share |
+| 5a | done | `77770c9` | a stop is taken at the next safe point inside a goal; an outpost gets one after its kit |
+| 5b | done | `b802f30` | overlay bar "time · 30 min" from actions.jsonl |
+| 5c | done | `11c9e2e` | a rule/floorplan fix that failed twice the same way waits 30 min, doubling to 240; a tap purge cleans the tap |
+
+Tests: 211 targeted tests pass on the merged branch. Two failures were already there on main:
+`test_belt_safety::test_purge_turns_the_leak_away...` (its stub crew has no `.base`), and
+`test_repairs_fields::test_science_links_that_failed_before_logistics...`, which fails only after
+`test_head_columns` runs first (it depends on test order).
+
+**Evals to run when you say:**
+1. `launch_evals.ps1`: 8 games, debts 0a/0b: base vs main on yellow-1134 and rail-1209.
+2. `launch_evals_overnight.ps1`: 4 games of `overnight` on the same checkpoints, against batch 1's main rows.
+3. The `ladder` suite on `overnight`, because it changes building and layout.
