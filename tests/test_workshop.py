@@ -511,3 +511,33 @@ def test_gas_a_refinery_burns_into_solid_fuel_is_spare():
     ws.designs.clear()
     d2 = ws._design(w, base, {"item": "sulfur", "per_minute": 6.5})
     assert [c["recipe"] for c in d2["cells"]] == ["sulfur"] and "crude-oil" not in d2["plan"].fluids
+
+
+@needs_catalog
+def test_a_cell_whose_crude_port_is_boxed_in_goes_on_another_floor(monkeypatch):
+    """Stream 1204, minute 1110 on: the yellow chain's workshops placed their crude cell in the same boxed-in slot of
+    a crowded floor every try ("no pipe route for crude-oil ... the floor is too crowded there") and failed each
+    time. The design now tries another floor the crude reaches (here: a new one) instead."""
+    from brain.modules import BuildError
+    from brain.workshop import Workshop
+    kn = _kn()
+    w, base = FakeWorld(kn), PumpBase()
+    ws = Workshop()
+    real = ws._place_plan
+    calls = []
+
+    def boxed_on_first(w_, base_, d, plan):
+        calls.append(d)
+        if len(calls) == 1:
+            raise BuildError("no pipe route for crude-oil from the new cell's port at (41, -140) to the floor's crude "
+                             "net 26 tiles away at (41, -166): the floor is too crowded there")
+        return real(w_, base_, d, plan)
+    monkeypatch.setattr(ws, "_place_plan", boxed_on_first)
+    d = ws._design(w, base, {"item": "chemical-science-pack", "per_minute": 10})
+    assert len(calls) == 2 and calls[0] is not calls[1] and d["district"] is calls[1]
+    assert any("crude port is boxed in" in m for m in w.logs)
+    # any other failure still fails the goal at once
+    ws2 = Workshop()
+    monkeypatch.setattr(ws2, "_place_plan", lambda *a: (_ for _ in ()).throw(BuildError("ran out of free slots")))
+    with pytest.raises(BuildError, match="free slots"):
+        ws2._design(w, base, {"item": "chemical-science-pack", "per_minute": 10})
