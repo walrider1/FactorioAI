@@ -167,6 +167,37 @@ def test_a_short_steel_head_port_gets_a_column_sized_to_the_gap_every_time_it_ru
     assert goal["module"] == "workshop" and goal["per_minute"] == 12.0
 
 
+def _plastic_crew(made):
+    scan, w, z, seg = fresh_zones()
+    crew = bus_crew(z, Base())
+    site, pt = _head(crew, z, seg)
+    crew.urgent.clear()
+    z.head_asked = {}
+    site.params["ports"].append({"item": "plastic-bar", "per_minute": 10.0, "bus_head": True, "fed": ["link"],
+                                 "end": list(pt["end"]), "approach": list(pt["approach"])})
+    crew.cell_rate = lambda item: made
+    return crew
+
+
+def test_a_build_waiting_on_plastic_queues_a_workshop_sized_to_the_gap_once_a_while():
+    """Stream run 1204, minutes 1300-1360: two circuit-factory upgrades waited hours on "still 385 plastic-bar
+    short: our cells make 13.2/min", and nothing asked for more plastic."""
+    crew = _plastic_crew(13.2)
+    note = zones.kit_short(crew, "plastic-bar", 385)
+    shops = [g for g in crew.urgent if g.get("item") == "plastic-bar"]
+    # the head's 10/min plus 385 over 30 minutes, less the 13.2 made
+    assert len(shops) == 1 and shops[0]["per_minute"] == round(10 + 385 / 30 - 13.2, 1), crew.urgent
+    assert "more plastic-bar queued" in note
+    crew.urgent.clear()                                        # built (or dropped): still not asked again so soon
+    assert zones.kit_short(crew, "plastic-bar", 385) == "" and not crew.urgent
+
+
+def test_cells_that_make_enough_plastic_by_rate_queue_nothing():
+    crew = _plastic_crew(60.0)
+    assert zones.kit_short(crew, "plastic-bar", 385) == "" and not crew.urgent
+    assert zones.kit_short(crew, "copper-cable", 385) == ""   # not a head input
+
+
 def test_the_heads_spots_for_later_eras_are_kept_free_from_the_start():
     """Map 315719412: a copper trunk lay over the coal port's tile half an hour before the oil block needed it."""
     scan, w, z, seg = fresh_zones()

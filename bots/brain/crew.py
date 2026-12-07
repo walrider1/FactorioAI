@@ -9160,8 +9160,11 @@ class Crew:
             if item in ("coal", "stone", "iron-ore", "copper-ore"):
                 self.w.mine(item, short)               # it makes room itself when the inventory is full
             elif self.cell_rate(item):
+                from .zones import kit_short          # more of it is asked for by rate (once a HEAD_ASK_MIN)
+                more = kit_short(self, item, short)
                 raise BuildError(f"still {short} {item} short: our cells make {self.cell_rate(item):g}/min and the "
-                                 f"chests hold less; wait, or build a workshop for more {item}")
+                                 f"chests hold less; " + (f"{more}, wait for it" if more else
+                                                          f"wait, or build a workshop for more {item}"))
             elif any(s.params.get("item") == item and s.chests for s in self.base.of("factory")):
                 short -= self.from_factory(item, short)
                 if short > 0:
