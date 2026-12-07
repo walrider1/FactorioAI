@@ -264,7 +264,11 @@ def _tap_dirt(crew, site) -> list[tuple[dict, list]]:
     for t, tag in tags.items():
         if tag[0] == "branch" and tag[2] in ends:
             branch.setdefault(tag[2], []).append(t)
-    seen = look_belts(crew, [t for ts in branch.values() for t in ts] + [t for t, _ in _site_belts(site)])
+    # its underground belts too: a line that dives under another belt goes on past them (stream 1204, minute 640 on:
+    # stone, sulfur and engine units clogged the productivity-module factory's input past two undergrounds, the
+    # check stopped at the first one, and purple science stood for 300 game minutes)
+    ugs = [_tile((x, y)) for name, x, y, _d in getattr(site, "entities", ()) if name.endswith("underground-belt")]
+    seen = look_belts(crew, [t for ts in branch.values() for t in ts] + [t for t, _ in _site_belts(site)] + ugs)
     takes, todo = {pt["item"] for pt in ports}, [site.params.get("item")]
     while todo:                                        # what its machines make on the way to its product
         it = todo.pop()

@@ -121,6 +121,24 @@ bluefac-ec6e94:
   save: m00458-stop-082835
   seed: 828074920
   stage: boot
+copper-stream:
+  added: '2026-12-07'
+  era: zones
+  minute: 821.4
+  note: 'stream 1204 at 821: near copper patches dry, far copper patch 47 (461 tiles)
+    gets no trunk route; purple stops (module factory starves for advanced circuits)'
+  rates:
+    blue: 12.8
+    green: 25.6
+    plastic: 61.0
+    purple: 1.8
+    red: 27.1
+    techs: 17
+    yellow: 0.0
+  run: 20261204-125903-4a3b00
+  save: m00821-auto-170148
+  seed: 828074920
+  stage: blue
 green-148b5e:
   added: '2026-12-01'
   era: zones

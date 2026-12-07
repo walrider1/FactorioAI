@@ -8,6 +8,19 @@ One entry per change that was measured, newest first. Each entry gives:
 
 Keep entries short; the numbers are in results.jsonl.
 
+## 2026-12-07 (evening): the tap purity check follows a line past its undergrounds (`purge-ug`)
+
+- **Problem (stream 1204, minute 640 on):** stone, sulfur and engine units clogged the productivity-module factory's
+  (site 79) internal input belt past two underground belts. The tap check stopped at the first underground, never
+  saw the junk, and purple science stood at 0 for 300+ game minutes. New checkpoint `copper-stream` (minute 821).
+- **Change (`purity._tap_dirt`, +5/-1, one unit test):** the site's own underground belts are looked at with the
+  branch and site belts, so the line is followed past them.
+- **Result (copper-stream, blue-chain, budget 60, rules):** `compare base-copper purge-ug`: 0/1 vs 0/2, no worse.
+  Both purge-ug games purged site 79 (12 belts cleaned); purple at the end 8.6/min vs 0.0 in base. Green 13.4 vs
+  31.4 and blue 3.1 vs 6.8: purple now takes iron (iron plate 697 vs 780/min, gears 50 vs 86); nothing went dead.
+- **Decision:** kept; merged into main and put on the stream as a self-upgrade (purple is needed for every tech
+  left, rocket-silo included).
+
 ## 2026-12-06 (midday): merged next-fixes passes `late`; main moves; electric swap for coal-starved columns (`elec-1`)
 
 - **Gate for main (label `nf-late`, d231603, profile rules):** `compare base-late nf-late`: 1/4 -> 2/4, better

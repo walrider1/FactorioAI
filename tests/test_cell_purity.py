@@ -184,3 +184,30 @@ def test_a_bus_tap_clogged_by_other_items_is_found_and_cleaned(monkeypatch):
     for y in range(5):
         belts[(0, y)]["lanes"] = [{"electronic-circuit": 4}, {"copper-cable": 4}]
     assert purity.tap_check(crew) == []
+
+
+def test_a_tap_line_that_dives_under_a_belt_is_followed_past_the_underground(monkeypatch):
+    """Stream 1204, minute 640 on: the productivity-module factory's circuit line went under another belt, stone sat
+    past the underground, and the check stopped at it: purple science stood for 300 game minutes."""
+    from types import SimpleNamespace as NS
+
+    from brain import gaps, purity
+    belts = {(0, y): {"name": "transport-belt", "x": 0.5, "y": y + 0.5, "direction": "north",
+                      "lanes": [{"electronic-circuit": 4}, {}]} for y in range(5, 8)}
+    belts[(0, 4)] = {"name": "underground-belt", "x": 0.5, "y": 4.5, "direction": "north", "belt_type": "input",
+                     "pairs_with": [0.5, 1.5], "lanes": [{}, {}]}
+    belts[(0, 1)] = {"name": "underground-belt", "x": 0.5, "y": 1.5, "direction": "north", "belt_type": "output",
+                     "lanes": [{}, {}]}
+    belts[(0, 0)] = {"name": "transport-belt", "x": 0.5, "y": 0.5, "direction": "north",
+                     "lanes": [{"stone": 4}, {"electronic-circuit": 2}]}
+    belts[(0, -1)] = {"name": "transport-belt", "x": 0.5, "y": -0.5, "direction": "north",
+                      "lanes": [{"stone": 3}, {}]}
+    port = {"item": "electronic-circuit", "end": [0, 5], "bus_tap": True}
+    site = NS(id=79, params={"item": "productivity-module", "ports": [port]}, health={"item_ingredient_shortage": 2},
+              entities=[("underground-belt", 0.5, 4.5, "north"), ("underground-belt", 0.5, 1.5, "north"),
+                        ("transport-belt", 0.5, 0.5, "north"), ("transport-belt", 0.5, -0.5, "north")])
+    tags = {(0, y): ("branch", "L1", ("electronic-circuit", "sink", (0, 5))) for y in (5, 6, 7)}
+    crew = NS(zones=NS(steady_bus=NS(tags=tags)), w=NS(), base=NS(of=lambda k: [site], get=lambda i: site),
+              kn=NS(recipes={}, recipe_for=lambda i: None))
+    monkeypatch.setattr(purity, "look_belts", lambda c, tiles: {t: belts[t] for t in tiles if t in belts})
+    assert [a["fix"]["item"] for a in purity.tap_check(crew)] == ["electronic-circuit"]
