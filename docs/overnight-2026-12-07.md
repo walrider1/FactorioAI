@@ -95,7 +95,7 @@ Every item below has a unit test that fails without it. No eval or game was run 
 | 0c | waits on 0a/0b numbers | | |
 | 0d | done | `dfcba79` | the test's crew has a `log` |
 | 1a | done | `84a916e` | a new oil floor branches off another floor's crude line, starting on its margin tile. Replay of `m01264`: floor 2 beside the oil is now reached (it was refused) |
-| 1b | agent working | | |
+| 1b | done | `fd39ed4` | a workshop cell's belt port takes its biggest input from outside the workshop (site 132 had ports for the cable and circuits its own cells make, which no other site has), and a site's second port may tap the belt into its first (the copper port 9 tiles from that belt). Replay of `m01402`: all four unfed ports plan a link. Old saves get the new ports on restore (fed ports keep theirs) |
 | 1c | done | `cab1af4` | a build waiting on plastic queues a producer sized to the gap (once per 30 min) |
 | 1d | not started | | first for the next day |
 | 2a | done | `dfcba79` | a fed link whose belt carries none of its item for 20 min while its site starves is relinked |
@@ -109,7 +109,7 @@ Every item below has a unit test that fails without it. No eval or game was run 
 | 5b | done | `b802f30` | overlay bar "time · 30 min" from actions.jsonl |
 | 5c | done | `11c9e2e` | a rule/floorplan fix that failed twice the same way waits 30 min, doubling to 240; a tap purge cleans the tap |
 
-Tests: 211 targeted tests pass on the merged branch. Two failures were already there on main:
+Tests: 318 targeted tests pass on the merged branch (24 test files). Two failures were already there on main:
 `test_belt_safety::test_purge_turns_the_leak_away...` (its stub crew has no `.base`), and
 `test_repairs_fields::test_science_links_that_failed_before_logistics...`, which fails only after
 `test_head_columns` runs first (it depends on test order).
