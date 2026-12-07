@@ -430,11 +430,13 @@ class SteamPower(Module):
         if not w.water_hints and not w.explore("water"):
             raise BuildError("no water found, even after exploring")
         toward = base.centre or w.pos
-        waters: list = []                               # the nearest water, then other lakes 45+ tiles away
+        # the nearest water, then up to 4 other lakes 45+ tiles apart within 300 tiles, tried in turn while each
+        # fits nothing (stream 1204: the 2 nearest shores filled up and no further station was ever built)
+        waters: list = []
         for q in sorted(w.water_hints, key=lambda q: math.dist(q, toward)):
-            if all(math.dist(q, o) > 45 for o in waters):
+            if (not waters or math.dist(q, toward) <= 300) and all(math.dist(q, o) > 45 for o in waters):
                 waters.append(q)
-        waters = waters[:3 if w.blocking else 2]
+        waters = waters[:5]
         slot = self._power_slot(w)
         if slot is not None:                            # the floorplan's power slot first: its shore, its land
             x0, y0, sw, sh = slot[0].rect
@@ -502,9 +504,9 @@ class SteamPower(Module):
                 raise BuildError(f"the game refused a pump on {refused} shore tile(s) (last: {last[:160]}). "
                                  "Those tiles are remembered and skipped, so asking again tries new shore tiles"
                                  + ("" if refused >= self.MAX_PUMP_TRIES else "; no other shore spot fits: "
-                                    + self.diagnose(w, base, waters[0], toward, e)))
+                                    + self.diagnose(w, base, waters[0], toward, e, len(waters))))
             raise BuildError("no spot fits a power station. " + (f"(tapping failed: {tap_failed}) " if tap_failed else "")
-                             + self.diagnose(w, base, waters[0], toward, e))
+                             + self.diagnose(w, base, waters[0], toward, e, len(waters)))
         e = layout["engines"]
         boiler = next((bx + dx, by + dy) for (bx, by) in [layout["centre"]]
                       for dx, dy, f, name in layout["parts"] if name == "boiler")
@@ -1028,8 +1030,9 @@ class SteamPower(Module):
         return {"engines": plan["engines"], "boilers": 1, "ports": ports}
 
     @staticmethod
-    def diagnose(w: FreeWorld, base: "Base", water, toward, engines: int) -> str:
+    def diagnose(w: FreeWorld, base: "Base", water, toward, engines: int, tried: int = 1) -> str:
         """Why no spot fit, in words the strategist can act on (and not guess from)."""
+        head = f"{tried} water(s) within 300 tiles tried, none fits; at the nearest: "
         owner: dict[Tile, int] = {}
         for s in base.sites:
             for name, x, y, d in s.entities:
@@ -1037,9 +1040,9 @@ class SteamPower(Module):
                     owner[t] = s.id
         spots = [s for s in ab.shore_spots(w) if math.dist(s[0], water) < 45]
         if not spots:
-            return (f"Cause: no shoreline known near the water at ({water[0]:.0f}, {water[1]:.0f}) "
-                    f"({sum(1 for t in w.water if math.dist(t, water) < 45)} water tiles known there). "
-                    "Not caused by any of our sites.")
+            return head + (f"Cause: no shoreline known near the water at ({water[0]:.0f}, {water[1]:.0f}) "
+                           f"({sum(1 for t in w.water if math.dist(t, water) < 45)} water tiles known there). "
+                           "Not caused by any of our sites.")
         blocked = {"water/cliff": 0, "unexplored": 0, "our buildings": 0}
         sites: dict[int, int] = {}
         for land, d in sorted(spots, key=lambda s: math.dist(s[0], toward))[:60]:
@@ -1056,8 +1059,8 @@ class SteamPower(Module):
                             blocked["our buildings"] += 1
                             sites[owner[t]] = sites.get(owner[t], 0) + 1
         main = max(blocked, key=blocked.get)
-        msg = (f"{len(spots)} shore tiles known; the pump, boiler and {engines} engine(s) need a land strip "
-               f"3 x {2 + 5 * engines} next to the pump. Most blocked tiles were {main} ({blocked}).")
+        msg = head + (f"{len(spots)} shore tiles known; the pump, boiler and {engines} engine(s) need a land strip "
+                      f"3 x {2 + 5 * engines} next to the pump. Most blocked tiles were {main} ({blocked}).")
         if main == "our buildings" and sites:
             ids = ", ".join(f"site {k}" for k, _ in sorted(sites.items(), key=lambda kv: -kv[1])[:3])
             msg += f" In the way: {ids}."
