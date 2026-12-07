@@ -484,7 +484,8 @@ class Workshop(Module):
                 # the new cell's crude port is boxed in on this floor though its crude line is near: another floor
                 # the crude reaches, else a new one beside the oil (stream 1204, minute 1110 on: the yellow chain's
                 # electric-engine and processing-unit workshops failed on the same boxed-in slot every try)
-                if "crude-oil" not in plan.fluids or "too crowded there" not in str(exc) or len(tried) >= 2:
+                # (then the floor it moved to had no way for its water: "no pipe route for water ... too crowded")
+                if "crude-oil" not in plan.fluids or "no pipe route for" not in str(exc) or len(tried) >= 3:
                     raise
                 tried.append(d)
                 alt = self._crude_floor(w, base, d, n, skip=tried)

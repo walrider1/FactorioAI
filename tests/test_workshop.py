@@ -528,13 +528,16 @@ def test_a_cell_whose_crude_port_is_boxed_in_goes_on_another_floor(monkeypatch):
 
     def boxed_on_first(w_, base_, d, plan):
         calls.append(d)
+        if len(calls) == 2:                     # the next floor has no way for its water: on to another
+            raise BuildError("no pipe route for water from (-80, -3) to its net (the floor is too crowded or cut "
+                             "off by water or buildings)")
         if len(calls) == 1:
             raise BuildError("no pipe route for crude-oil from the new cell's port at (41, -140) to the floor's crude "
                              "net 26 tiles away at (41, -166): the floor is too crowded there")
         return real(w_, base_, d, plan)
     monkeypatch.setattr(ws, "_place_plan", boxed_on_first)
     d = ws._design(w, base, {"item": "chemical-science-pack", "per_minute": 10})
-    assert len(calls) == 2 and calls[0] is not calls[1] and d["district"] is calls[1]
+    assert len(calls) == 3 and len({id(c) for c in calls}) == 3 and d["district"] is calls[2]
     assert any("crude port is boxed in" in m for m in w.logs)
     # any other failure still fails the goal at once
     ws2 = Workshop()
