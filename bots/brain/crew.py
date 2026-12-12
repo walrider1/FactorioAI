@@ -10097,7 +10097,7 @@ class Foreman:
                 elif e.get("status") == "missing_science_packs":
                     from .overseer import _research_packs
                     have = (e.get("inventories") or {}).get("input") or {}
-                    lack.update(p for p in _research_packs(self)[1] if not have.get(p))
+                    lack.update(p for p in _research_packs(self.crew)[1] if not have.get(p))
                 fuel = (e.get("inventories") or {}).get("fuel")
                 if fuel is not None and sum(fuel.values()) < 3 and w.fuel_units() > 0:
                     if scarce and t >= 5:                     # coal is short: the least important sites wait
