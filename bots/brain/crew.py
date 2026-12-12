@@ -6930,7 +6930,16 @@ class Crew:
                     except Exception:  # noqa: BLE001
                         pass
             got = min(got, cap + side)
+        if pt.get("bus_head") and item == "coal" and self._oil_lacks_items():
+            # measured beats booked: the oil block's chemical plants stand without coal (its only item ingredient),
+            # so the head's coal belt brings less than booked. Stream run 1212, minute 400-422: plastic 0, the head
+            # booked as fed in full from a splitter off a smelter's fuel belt; the live belt above the oil
+            # terminal stood empty, so neither the head check nor a second trunk was asked for
+            got = min(got, 0.5 * want)
         return got
+
+    def _oil_lacks_items(self) -> bool:
+        return any((s.health or {}).get("item_ingredient_shortage") for s in self.base.of("oil_zone"))
 
     def _oil_coal(self, site: Site) -> str:
         """The oil block has no coal port of its own: its plastic's coal comes off the bus at the oil corridor, and

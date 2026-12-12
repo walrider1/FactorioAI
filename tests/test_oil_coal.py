@@ -33,3 +33,15 @@ def test_says_why_when_no_second_source_reaches_the_head():
     crew._second_trunk = lambda site, item, only=None: None
     with pytest.raises(BuildError, match="head port"):
         crew.relink(oil.id, "coal")
+
+
+def test_the_head_coal_port_counts_as_short_while_the_oil_block_lacks_coal():
+    crew, oil, bus = _crew_with_oil()
+    pt = bus.params["ports"][0]
+    pt["bus_head"] = True
+    crew._port_link = lambda p: {"item": "coal", "source": [9, 9]}
+    crew._coal_root = lambda ln: None                 # booked: fed in full
+    crew._budget = lambda item: {}
+    assert crew.port_gets(pt) == 56
+    oil.health = {"working": 100, "item_ingredient_shortage": 3}
+    assert crew.port_gets(pt) == 28                   # measured: its plants wait for coal
