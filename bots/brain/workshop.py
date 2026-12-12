@@ -308,10 +308,7 @@ class Workshop(Module):
         corridor is open to crude). A floor with a crude line already is reached. (True, "") or (False, why)."""
         if d.nets.tiles("crude-oil") or getattr(getattr(w, "kn", None), "ports", None) is None:
             return True, ""                          # (no catalog to read ports from, stub worlds: as before)
-        terms = self._pumpjack_ports(w, base, d)
-        if not terms:                                # every output feeds a floor: branch off a floor's line
-            terms = self._branch_ports(w, d)
-        branch = set(terms) - set(self._pumpjack_ports(w, base, d))
+        terms, branch = self._crude_sources(w, base, d)
         if not terms:
             return False, ("no pumpjack's crude output can take a pipe (each one feeds another floor, or its "
                            "output tile is built on or reserved land), and no other floor's crude line has a free "
@@ -793,11 +790,12 @@ class Workshop(Module):
                 terminals.append(water_pump["target"])
                 self._survey_line(w, d, terminals, fl)       # a far shore: the router needs the ground seen
             if fl == "crude-oil":
-                for t in self._pumpjack_ports(w, base, d, rotate):
-                    terminals.append(t)
-                if not terminals and not d.nets.tiles("crude-oil"):
-                    branch.update(self._branch_ports(w, d)[:1])  # one line, off the nearest other floor's crude
-                    terminals += sorted(branch)
+                if d.nets.tiles("crude-oil"):
+                    terminals += self._pumpjack_ports(w, base, d, rotate)
+                else:                                   # a new floor: its nearest source, a branch line included
+                    terms, br = self._crude_sources(w, base, d, rotate)
+                    branch.update(br)
+                    terminals += terms
                 if not any(pt["fluid"] == fl for c in cells for pt in c["ports"]):
                     # only joining spare pumpjacks for a refinery's headroom: nearby ones, never a long new line
                     bx0, by0, bx1, by1 = d.box()
@@ -1066,6 +1064,20 @@ class Workshop(Module):
 
     def _pumpjack_ports(self, w: FreeWorld, base, d: District, rotate: dict | None = None) -> list[Tile]:
         return self._jack_ports(w, base, d.pumpjacks_joined, rotate)
+
+    def _crude_sources(self, w, base, d: District, rotate=None) -> tuple[list[Tile], set[Tile]]:
+        """Where a new floor's crude line starts: (terminals, the branch tiles among them). The free pumpjack
+        outputs, unless another floor's crude line is nearer; then one branch off that line. Stream 2026-12-12
+        (minute 1460): the only free pumpjacks stood 690 tiles south, floor 1's line 50 tiles away, so every new
+        floor for the processing-unit and electric-engine workshops was refused and yellow science never came."""
+        jacks = self._pumpjack_ports(w, base, d, rotate)
+        br = self._branch_ports(w, d)[:1]
+        if br:
+            x0, y0, x1, y1 = d.box()
+            c = ((x0 + x1) / 2, (y0 + y1) / 2)
+            if not jacks or math.dist(br[0], c) < min(math.dist(t, c) for t in jacks):
+                return list(br), set(br)
+        return list(jacks), set()
 
     def _branch_ports(self, w: FreeWorld, d: District, limit: int = 40) -> list[Tile]:
         """Free tiles beside another floor's crude line, outside every floor, where a new floor's line may branch
