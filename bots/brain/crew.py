@@ -6672,6 +6672,8 @@ class Crew:
             return self._relink_station(site, item)
         ports = [pt for pt in site.params.get("ports", []) if pt.get("item") and not pt.get("trunk")
                  and (item is None or pt["item"] == item)]
+        if not ports and site.kind == "oil_zone" and item in (None, "coal"):
+            return self._oil_coal(site)
         if not ports:
             raise BuildError(f"site {site.id} has no input port" + (f" for {item}" if item else ""))
         ends = {tuple(pt["end"]) for pt in ports}
@@ -6762,6 +6764,8 @@ class Crew:
         else:
             ports = [pt for pt in site.params.get("ports", []) if pt.get("item")
                      and not pt.get("fed") and (item is None or pt["item"] == item)]
+            if not ports and site.kind == "oil_zone" and item in (None, "coal"):
+                return self._oil_coal(site)
             if not ports:
                 second = self._second_trunk(site, item)
                 if second:
@@ -6927,6 +6931,20 @@ class Crew:
                         pass
             got = min(got, cap + side)
         return got
+
+    def _oil_coal(self, site: Site) -> str:
+        """The oil block has no coal port of its own: its plastic's coal comes off the bus at the oil corridor, and
+        the bus gets it at a head port. So more coal for it is a second trunk into that head port. Stream run 1212,
+        minute 372-395: "relink site 51 coal" failed 4x ("no input port") while the head's coal came from a tap
+        on a smelter's fuel belt and blue science fell to 0."""
+        for bus in self.base.of("bus"):
+            if any(pt.get("item") == "coal" for pt in bus.params.get("ports", [])):
+                done = self._second_trunk(bus, "coal")
+                if done:
+                    return f"site {site.id}'s coal comes off the bus: {done}"
+                raise BuildError(f"site {site.id}'s coal comes off the bus at its head port (site {bus.id}); that "
+                                 "port gets what it takes or no spare coal source reaches it")
+        raise BuildError(f"site {site.id}'s coal comes off the bus, and no bus head takes coal yet")
 
     def _second_trunk(self, site: Site, item: str | None, only: list | None = None) -> str | None:
         """A fed port whose belt brings less than it takes gets a second long belt from another source, joined into

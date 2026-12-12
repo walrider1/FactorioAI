@@ -1,0 +1,35 @@
+"""The oil block has no coal port: its plastic's coal comes off the bus. Stream 2026-12-12, minute 372-395: "relink
+site 51 coal" failed 4x with "no input port" while the bus head's coal (a tap on a smelter's fuel belt) ran short and
+blue science fell to 0. A coal relink or trunk for the oil block now goes to the bus head's coal port instead."""
+
+import pytest
+
+from tests.test_health_by_output import StubWorld  # noqa: F401  (same stub world as the patrol tests)
+
+from brain.crew import Crew
+from brain.modules import BuildError, Site
+
+
+def _crew_with_oil():
+    crew = Crew(StubWorld(), log=lambda *a: None)
+    oil = crew.base.add(Site("oil_zone", {"items": ["plastic-bar", "sulfur"]}, (0, 0)))
+    bus = crew.base.add(Site("bus", {"ports": [{"item": "coal", "end": [5, 5], "approach": [6, 5],
+                                                 "fed": [9, 9], "per_minute": 56}]}, (5, 5)))
+    return crew, oil, bus
+
+
+@pytest.mark.parametrize("do", ["relink", "trunk"])
+def test_coal_for_the_oil_block_goes_to_the_bus_head(do):
+    crew, oil, bus = _crew_with_oil()
+    asked = []
+    crew._second_trunk = lambda site, item, only=None: asked.append((site.id, item)) or "a second trunk"
+    out = getattr(crew, do)(oil.id, "coal")
+    assert asked == [(bus.id, "coal")]
+    assert "comes off the bus" in out
+
+
+def test_says_why_when_no_second_source_reaches_the_head():
+    crew, oil, bus = _crew_with_oil()
+    crew._second_trunk = lambda site, item, only=None: None
+    with pytest.raises(BuildError, match="head port"):
+        crew.relink(oil.id, "coal")
