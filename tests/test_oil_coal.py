@@ -45,3 +45,16 @@ def test_the_head_coal_port_counts_as_short_while_the_oil_block_lacks_coal():
     assert crew.port_gets(pt) == 56
     oil.health = {"working": 100, "item_ingredient_shortage": 3}
     assert crew.port_gets(pt) == 28                   # measured: its plants wait for coal
+
+
+def test_a_used_line_tail_gives_a_trunk_an_inserter_start_instead():
+    crew, oil, bus = _crew_with_oil()
+    taken = {(-55, 19)}                               # the line's tail runs on into another link
+    crew.line_at = lambda key: {"source": key, "start": (-55, 19)}
+    crew._belt_free = lambda t: tuple(t) not in taken
+    crew.bad_tiles = lambda: set()
+    starts = crew._trunk_starts((-54.5, 18.5), set())
+    assert starts and all(ins is not None for _, ins, _ in starts)
+    assert all((-55, 19) not in (s, ins) for s, ins, _ in starts)
+    taken.clear()                                     # a free tail: the line runs on as before
+    assert crew._trunk_starts((-54.5, 18.5), set()) == [((-55, 19), None, None)]

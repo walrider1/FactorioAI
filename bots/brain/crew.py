@@ -6876,8 +6876,11 @@ class Crew:
         the chest and the belt beyond it. [(start, inserter, its facing)]."""
         from . import belts
         ln = self.line_at(key)
-        if ln is not None:
+        if ln is not None and self._belt_free(tuple(ln["start"])):
             return [(tuple(ln["start"]), None, None)]
+        # a line whose tail already runs on into another link: an inserter takes off its last belt instead. Stream
+        # run 1212, minute 505-524: coal line 54 had 47/min spare, its tail carried the link to site 17, and the
+        # oil block's second coal trunk was refused there ("belt refused on (-55, 19), the start of a line")
         c = (math.floor(key[0]), math.floor(key[1]))
         out = []
         for dx, dy in belts.VEC.values():
